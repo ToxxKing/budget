@@ -1,16 +1,25 @@
 import { useState } from 'react';
-import { Calendar, Check, Landmark, Plus, Target, AlertTriangle, Flag } from 'lucide-react';
+import { Calendar, Check, Landmark, Plus, Target, AlertTriangle, Flag, PiggyBank, X, ArrowDownRight } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { eur, parseAmount, toInput } from '../lib/format';
 import { addMonths, monthDiff, monthLabel, monthRange, monthShort, todayKey } from '../lib/dates';
 import { currentBalances, currentCapital, firstOpenMonth, goalPlan, potMonthly, potValue, project, reachDate, shares, standardMonth } from '../lib/engine';
 import { Bar, CatIcon, Chip, Field, MonthSelect, PageTitle, SectionTitle } from '../components/ui';
 import { AnimatedNumber } from '../components/motion';
+import { LineChart } from '../components/charts';
+import { CATS } from '../lib/defaults';
+import { paidKey, planMonth } from '../lib/engine';
 
 const PALIERS = [{ v: 3000, name: 'Palier 1' }, { v: 5000, name: 'Palier 2' }, { v: 10000, name: 'Objectif principal' }];
 
 export default function Savings() {
-  const { state, update, openSheet } = useApp();
+  const { state, update, updateUndoable, openSheet, go } = useApp();
+  const curKey = todayKey() < firstOpenMonth(state) ? firstOpenMonth(state) : todayKey();
+  const curPlan = planMonth(state, curKey);
+  const savingsLines = curPlan.savingsLines;
+  const futureSaving = !savingsLines.length ? state.items.filter((i) => i.cat === 'epargne' && i.rec === 'mensuel').sort((a, b) => (a.from || '').localeCompare(b.from || ''))[0] : null;
+  const savingsDone = savingsLines.length > 0 && savingsLines.every((it) => state.paid[paidKey(curKey, it.id)]);
+  const history = Object.entries(state.months).sort(([a], [b]) => b.localeCompare(a));
   const tKey = todayKey();
   const capital = currentCapital(state);
   const balances = currentBalances(state);
@@ -29,7 +38,9 @@ export default function Savings() {
 
   return (
     <div>
-      <PageTitle eyebrow="Objectifs & paliers" title="Épargne" />
+      <PageTitle eyebrow="Objectifs & paliers" title="Épargne" right={
+        <button onClick={() => go('simulate')} className="press h-11 px-4 rounded-full bg-card border border-line text-[14px] font-semibold text-accent">Simuler</button>
+      } />
 
       <section className="applecard warm p-5 mb-5">
         <div className="flex items-center justify-between">
@@ -44,6 +55,38 @@ export default function Savings() {
         </div>
         <div className="mt-3 text-[12px] text-muted">Le capital réel avance à chaque clôture de mois. Les projections ajoutent le surplus prévu, les revenus annexes et les intérêts.</div>
       </section>
+
+      {/* Virement épargne de ce mois */}
+      {futureSaving ? (
+        <button onClick={() => go('budget')} className="w-full card p-4 mb-5 flex items-center gap-3 text-left">
+          <CatIcon icon={PiggyBank} color={CATS.epargne.color} />
+          <div className="flex-1 min-w-0"><div className="text-[15px] font-semibold">{futureSaving.name}</div><div className="text-[13px] text-muted">Démarre en {monthLabel(futureSaving.from).toLowerCase()}, puis chaque mois</div></div>
+          <div className="num text-[18px] font-bold" style={{ color: CATS.epargne.color }}>{eur(futureSaving.amount)}</div>
+        </button>
+      ) : savingsLines.length > 0 ? (
+        <section className="card p-4 mb-5">
+          <div className="flex items-center gap-3">
+            <CatIcon icon={PiggyBank} color={CATS.epargne.color} />
+            <div className="flex-1 min-w-0">
+              <div className="text-[15px] font-semibold">Virement de {monthLabel(curKey).toLowerCase()}</div>
+              <div className="text-[13px] text-muted">{savingsDone ? 'Fait, bravo !' : 'Pas encore coché sur l\'accueil'}</div>
+            </div>
+            <div className="num text-[18px] font-bold" style={{ color: CATS.epargne.color }}>{eur(curPlan.savingsLine)}</div>
+          </div>
+          <div className="mt-3 text-[13px] text-muted">
+            + ce qui reste de libre en fin de mois ({eur(Math.max(0, curPlan.free), 0)} prévus). Modifie le montant dans <button onClick={() => go('budget')} className="text-accent font-medium">Budget</button>.
+          </div>
+        </section>
+      ) : (
+        <button onClick={() => openSheet('item', { cat: 'epargne', rec: 'mensuel', name: 'Virement épargne' })} className="w-full card p-4 mb-5 flex items-center gap-3 text-left">
+          <CatIcon icon={PiggyBank} color={CATS.epargne.color} />
+          <div className="flex-1"><div className="text-[15px] font-semibold">Ajoute un virement épargne</div><div className="text-[13px] text-muted">Te payer en premier : le montant sort du budget dès le début du mois.</div></div>
+          <Plus size={20} className="text-accent" />
+        </button>
+      )}
+
+      <SectionTitle right="réel puis prévu">Projection</SectionTitle>
+      <section className="card p-4 mb-5"><LineChart base={proj} /></section>
 
       {/* Comptes */}
       <SectionTitle right={`${state.accounts.length} compte${state.accounts.length > 1 ? 's' : ''}`}>Comptes</SectionTitle>
@@ -142,6 +185,39 @@ export default function Savings() {
         <button onClick={() => openSheet('pot', {})} className="w-full min-h-[48px] rounded-2xl bg-card2 border border-line font-medium text-[15px] flex items-center justify-center gap-2"><Plus size={18} /> Nouvelle cagnotte</button>
       </div>
       <p className="mt-2 text-[12px] text-faint px-1">Une cagnotte grossit à chaque clôture, selon sa part de ce que tu as réellement épargné.</p>
+
+      {(state.withdrawals || []).length > 0 && (
+        <>
+          <SectionTitle>Retraits</SectionTitle>
+          <div className="card divide-y divide-line overflow-hidden">
+            {state.withdrawals.map((w) => (
+              <div key={w.id || w.month + w.amount} className="flex items-center gap-3 px-4 min-h-[56px]">
+                <ArrowDownRight size={18} className="text-bad shrink-0" />
+                <div className="flex-1 min-w-0"><div className="text-[15px] truncate">{w.name || 'Retrait'}</div><div className="text-[12px] text-faint">{monthLabel(w.month)}</div></div>
+                <div className="num font-semibold">−{eur(w.amount)}</div>
+                <button onClick={() => updateUndoable((s) => ({ ...s, withdrawals: s.withdrawals.filter((x) => x !== w) }), 'Retrait supprimé')} className="tap grid place-items-center text-faint -mr-2" aria-label="Supprimer le retrait"><X size={16} /></button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <SectionTitle>Historique</SectionTitle>
+      {history.length === 0 ? (
+        <div className="card p-4 text-[14px] text-muted">Aucun mois clôturé. À la fin de chaque mois, clôture-le depuis l'accueil : l'historique et ton capital réel avancent.</div>
+      ) : (
+        <div className="card divide-y divide-line overflow-hidden">
+          {history.map(([k, m]) => {
+            const d = m.saved - m.planned.saved;
+            return (
+              <div key={k} className="px-4 py-3 flex items-center gap-3">
+                <div className="min-w-0 flex-1"><div className="text-[15px] font-semibold">{monthLabel(k)}</div><div className="num text-[12px] text-faint">{eur(m.spent)} dépensés · {eur(m.income)} reçus</div></div>
+                <div className="text-right num"><div className="font-bold">{eur(m.saved)}</div><div className={`text-[12px] ${d >= 0 ? 'text-good' : 'text-bad'}`}>{d >= 0 ? '+' : ''}{eur(d)} vs prévu</div></div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

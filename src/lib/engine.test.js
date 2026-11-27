@@ -5,7 +5,13 @@ import {
   weekEnvelope, goalPlan, forecastMonth, canClose,
 } from './engine';
 
-const s0 = () => defaultState();
+// Les tests de logique gardent l'ancien calendrier (départ en novembre, dettes en novembre).
+const s0 = () => {
+  const s = defaultState();
+  s.settings.startMonth = '2026-11';
+  s.items.forEach((i) => { if (i.cat === 'dette') i.month = '2026-11'; });
+  return s;
+};
 
 describe('budget prévu', () => {
   it('novembre 2026 avec dettes', () => {
@@ -108,7 +114,8 @@ describe('migration', () => {
       paid: {}, pots: [{ id: 'p', name: 'Voyage', pct: 30 }],
     };
     const s = migrate(v1);
-    expect(s.version).toBe(2);
+    expect(s.version).toBe(4);
+    expect(s.items.find((i) => i.cat === 'epargne')).toBeTruthy();
     expect(s.accounts[0].balance).toBe(900);
     expect(s.expenses[0].itemId).toBe('sorties');
     expect(s.expenses[0].date).toBe('2026-11-18');
@@ -118,12 +125,110 @@ describe('migration', () => {
 import { streakDays } from './engine';
 describe('série', () => {
   it('compte les jours sous le budget proratisé', () => {
-    const s = defaultState();
+    const s = s0();
     const now = new Date(2026, 10, 18);
     expect(streakDays(s, now)).toBe(18);
     // 380 € d'enveloppes sur 30 jours ≈ 12,67 €/jour. 250 € le 10 → au-dessus jusqu'au jour 19.
     s.expenses.push({ id: 'x', itemId: 'sorties', amount: 250, date: '2026-11-10', note: '' });
     expect(streakDays(s, now)).toBe(0);
     expect(streakDays(s, new Date(2026, 10, 25))).toBe(6);
+  });
+});
+
+
+import { applyScenario, scenarioStats, simulatePurchase, salaryAt } from './engine';
+describe('épargne en ligne de budget', () => {
+  it('sépare reste libre et épargne', () => {
+    const s = s0();
+    const dec = planMonth(s, '2026-12');
+    expect(dec.savingsLine).toBe(1000);
+    expect(dec.saved).toBe(2000 + 300 - 656);
+    expect(dec.free).toBe(2000 + 300 - 656 - 1000);
+    const nov = planMonth(s, '2026-11');
+    expect(nov.savingsLine).toBe(0); // la ligne démarre en décembre
+  });
+  it('une ligne avec date de fin s\'arrête', () => {
+    const s = s0();
+    s.items.push({ id: 'k', name: 'Klarna 3x', amount: 40, cat: 'fixe', rec: 'mensuel', from: '2026-12', until: '2027-02' });
+    expect(planMonth(s, '2027-02').byCat.fixe).toBe(316);
+    expect(planMonth(s, '2027-03').byCat.fixe).toBe(276);
+  });
+});
+
+describe('scénarios', () => {
+  it('augmentation à partir d\'un mois', () => {
+    const s = s0();
+    const s2 = applyScenario(s, { salary: 2300, salaryFrom: '2027-03' });
+    expect(salaryAt(s2, '2027-02')).toBe(2000);
+    expect(salaryAt(s2, '2027-03')).toBe(2300);
+    expect(salaryAt(s, '2027-03')).toBe(2000); // l'état réel ne bouge pas
+  });
+  it('couper des abonnements avance la date des 10 000 €', () => {
+    const s = s0();
+    const base = scenarioStats(s, null);
+    const cut = scenarioStats(s, { removed: ['canal', 'ugc'] });
+    expect(cut.saved - base.saved).toBe(41);
+    expect(cut.end).toBeGreaterThan(base.end);
+  });
+});
+
+describe('je peux me l\'acheter', () => {
+  const now = new Date(2026, 11, 5);
+  it('petit achat comptant : ça rentre', () => {
+    const r = simulatePurchase(s0(), { price: 200, mode: 'now' }, now);
+    expect(r.verdict).toBe('ok');
+    expect(r.freeAfter).toBe(r.freeBefore - 200);
+  });
+  it('gros achat comptant : rogne l\'épargne', () => {
+    const r = simulatePurchase(s0(), { price: 900, mode: 'now' }, now);
+    expect(r.verdict).toBe('warn');
+  });
+  it('sur l\'épargne : le budget du mois ne bouge pas', () => {
+    const r = simulatePurchase(s0(), { price: 600, mode: 'savings' }, now);
+    expect(r.freeAfter).toBe(r.freeBefore);
+    expect(r.endAfter).toBeCloseTo(r.endBefore - 600, 0);
+  });
+  it('en 4 fois', () => {
+    const r = simulatePurchase(s0(), { price: 1200, mode: 'split', n: 4 }, now);
+    expect(r.per).toBe(300);
+    expect(r.verdict).toBe('ok');
+  });
+});
+
+describe('migration v2 → v3 (données déjà sur l\'iPhone)', () => {
+  it('ajoute un virement épargne sans toucher au reste', () => {
+    const v2 = s0();
+    v2.version = 2;
+    v2.paid = { '2026-11:hadrien': { at: 'x', amount: 300 } };
+    v2.items = v2.items.filter((i) => i.cat !== 'epargne');
+    delete v2.scenarios; delete v2.settings.salaryChanges;
+    v2.expenses.push({ id: 'e', itemId: 'sorties', amount: 12, date: '2026-11-20', note: 'Kebab' });
+    const s = migrate(v2);
+    const line = s.items.find((i) => i.cat === 'epargne');
+    expect(line.amount).toBe(1000);
+    expect(line.from).toBe('2026-12');
+    expect(s.expenses).toHaveLength(1);
+    expect(s.scenarios).toEqual([]);
+    // v4 : novembre est oublié, tout passe en décembre
+    expect(s.version).toBe(4);
+    expect(s.settings.startMonth).toBe('2026-12');
+    expect(s.items.find((i) => i.id === 'hadrien').month).toBe('2026-12');
+    expect(s.paid).toEqual({});
+    const dec = planMonth(s, '2026-12');
+    expect(dec.byCat.dette).toBe(501);
+    expect(dec.income).toBe(2300);
+  });
+});
+
+
+describe('départ en décembre', () => {
+  it('décembre porte la paie, les dettes et le premier virement', () => {
+    const s = defaultState();
+    const dec = planMonth(s, '2026-12');
+    expect(dec.income).toBe(2300);
+    expect(dec.expenses).toBe(1157);
+    expect(dec.savingsLine).toBe(1000);
+    expect(dec.free).toBe(143);
+    expect(project(s, 1)[0].capital).toBe(900 + 1143);
   });
 });

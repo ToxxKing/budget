@@ -60,11 +60,23 @@ export function StoreProvider({ children }) {
   // Pour les réglages internes (bannières) : ne compte pas comme une modification à sauvegarder.
   const updateMeta = useCallback((patch) => setState((s) => ({ ...s, meta: { ...s.meta, ...patch } })), []);
 
-  const notify = useCallback((msg, kind = 'info') => {
-    setToast({ msg, kind, id: Date.now() });
+  /** action = { label, run } affiche un bouton dans le toast (ex. « Annuler »). */
+  const notify = useCallback((msg, kind = 'info', action = null) => {
+    setToast({ msg, kind, action, id: Date.now() });
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2400);
+    toastTimer.current = setTimeout(() => setToast(null), action ? 4500 : 2400);
   }, []);
+  const dismissToast = useCallback(() => { clearTimeout(toastTimer.current); setToast(null); }, []);
+
+  /** Modification réversible : garde l'état d'avant et propose « Annuler » dans le toast. */
+  const updateUndoable = useCallback((fn, msg, kind = 'info') => {
+    let before = null;
+    setState((s) => { before = s; const next = fn(s); return { ...next, meta: { ...next.meta, updatedAt: new Date().toISOString() } }; });
+    notify(msg, kind, { label: 'Annuler', run: () => { if (before) setState(before); dismissToast(); } });
+  }, [notify, dismissToast]);
+
+  const [tab, setTab] = useState('home');
+  const go = useCallback((t) => { setTab(t); window.scrollTo({ top: 0 }); }, []);
 
   const backupNow = useCallback(async () => {
     try {
@@ -78,6 +90,6 @@ export function StoreProvider({ children }) {
     }
   }, [state, notify, updateMeta]);
 
-  const value = { state, update, updateMeta, notify, toast, sheet, openSheet: (type, data = {}) => setSheet({ type, data }), closeSheet: () => setSheet(null), saveMode, backupNow, replaceState: (s) => update(() => s) };
+  const value = { state, update, updateUndoable, updateMeta, notify, dismissToast, toast, tab, go, sheet, openSheet: (type, data = {}) => setSheet({ type, data }), closeSheet: () => setSheet(null), saveMode, backupNow, replaceState: (s) => update(() => s) };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -16,8 +16,20 @@ const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 const emptyCats = () => ({ fixe: 0, vie: 0, shopping: 0, dette: 0, autre: 0 });
 
 export const isEnvelope = (it) => it?.cat === 'vie' || it?.cat === 'shopping';
+export const isSavings = (it) => it?.cat === 'epargne';
+/** Une ligne mensuelle peut avoir un mois de début (from) et de fin (until), inclus. */
 export const itemApplies = (it, key, includePonctuel = true) =>
-  it.rec === 'mensuel' || (includePonctuel && it.rec === 'ponctuel' && it.month === key);
+  it.rec === 'mensuel'
+    ? (!it.from || key >= it.from) && (!it.until || key <= it.until)
+    : includePonctuel && it.rec === 'ponctuel' && it.month === key;
+
+/** Salaire du mois : salaire de base, remplacé par le dernier changement dont la date est passée. */
+export function salaryAt(state, key) {
+  let s = state.settings.salary;
+  const ch = [...(state.settings.salaryChanges || [])].sort((a, b) => a.from.localeCompare(b.from));
+  for (const c of ch) if (c.from <= key) s = c.amount;
+  return s;
+}
 export const paidKey = (key, id) => `${key}:${id}`;
 
 export function carryIn(state, key, itemId) {
@@ -27,15 +39,18 @@ export function carryIn(state, key, itemId) {
 /* ---------- Prévu ---------- */
 export function planMonth(state, key, { includePonctuel = true, withCarry = true, sim = null } = {}) {
   const byCat = emptyCats();
-  let income = state.settings.salary;
+  let income = salaryAt(state, key);
   const lines = [];
   const envelopes = [];
   const incomes = [];
+  const savingsLines = [];
+  let savingsLine = 0;
   let carryPos = 0;
 
   for (const it of state.items) {
     if (!itemApplies(it, key, includePonctuel)) continue;
     if (it.cat === 'revenu') { income += it.amount; incomes.push(it); continue; }
+    if (it.cat === 'epargne') { savingsLine += it.amount; savingsLines.push(it); continue; }
     let amount = it.amount;
     if (isEnvelope(it)) {
       const c = withCarry ? carryIn(state, key, it.id) : 0;
@@ -53,7 +68,9 @@ export function planMonth(state, key, { includePonctuel = true, withCarry = true
     income += sim.income || 0;
   }
   const expenses = sum(byCat);
-  return { key, income, byCat, expenses, lines, envelopes, incomes, carryIn: carryPos, saved: income + carryPos - expenses };
+  const saved = income + carryPos - expenses;
+  // free = reste libre après avoir mis de côté la ligne d'épargne ; saved = tout ce qui part au capital.
+  return { key, income, byCat, expenses, lines, envelopes, incomes, savingsLines, savingsLine, carryIn: carryPos, saved, free: saved - savingsLine };
 }
 
 /** Mois type : uniquement le récurrent, sans report. */
@@ -66,15 +83,15 @@ export function expensesOf(state, key, itemId) {
 
 export function actualMonth(state, key) {
   const byCat = emptyCats();
-  let income = state.settings.salary;
+  let income = salaryAt(state, key);
   const ids = new Map(state.items.map((i) => [i.id, i]));
   for (const e of expensesOf(state, key)) {
     const it = ids.get(e.itemId);
-    const cat = it && it.cat !== 'revenu' ? it.cat : 'autre';
+    const cat = it && it.cat !== 'revenu' && it.cat !== 'epargne' ? it.cat : 'autre';
     byCat[cat] += e.amount;
   }
   for (const it of state.items) {
-    if (!itemApplies(it, key) || isEnvelope(it)) continue;
+    if (!itemApplies(it, key) || isEnvelope(it) || isSavings(it)) continue;
     const p = state.paid[paidKey(key, it.id)];
     if (!p) continue;
     if (it.cat === 'revenu') income += p.amount;
@@ -91,7 +108,7 @@ export function actualMonth(state, key) {
  */
 export function forecastMonth(state, key) {
   const snap = state.months[key];
-  if (snap) return { income: snap.income, spent: snap.spent, saved: snap.saved, committed: snap.spent, closed: true };
+  if (snap) return { income: snap.income, spent: snap.spent, saved: snap.saved, free: snap.saved - (snap.savingsLine || 0), savingsLine: snap.savingsLine || 0, committed: snap.spent, closed: true };
   const plan = planMonth(state, key);
   const act = actualMonth(state, key);
   let committed = 0;
@@ -105,7 +122,8 @@ export function forecastMonth(state, key) {
   }
   committed += act.byCat.autre;
   const income = plan.income;
-  return { income, spent: act.spent, committed, saved: income + plan.carryIn - committed, closed: false, plan, act };
+  const saved = income + plan.carryIn - committed;
+  return { income, spent: act.spent, committed, saved, free: saved - plan.savingsLine, savingsLine: plan.savingsLine, closed: false, plan, act };
 }
 
 /* ---------- Clôture ---------- */
@@ -154,6 +172,7 @@ export function buildClosing(state, key, { assumeUnpaid = true } = {}) {
     envelopes,
     assumed,
     missingIncomes,
+    savingsLine: plan.savingsLine,
     planned: { income: plan.income, byCat: plan.byCat, expenses: plan.expenses, saved: round2(plan.saved) },
   };
 }
@@ -175,8 +194,9 @@ export function project(state, months, sim = null) {
     const key = addMonths(state.settings.startMonth, i);
     const snap = state.months[key];
     const saved = snap ? snap.saved : planMonth(state, key, { sim }).saved;
+    const out_ = (state.withdrawals || []).filter((w) => w.month === key).reduce((acc, w) => acc + w.amount, 0);
     const interest = bal.map((b, j) => (b > 0 ? b * ((Number(accts[j].rate) || 0) / 100 / 12) : 0));
-    bal = bal.map((b, j) => b + interest[j] + saved * sh[j]);
+    bal = bal.map((b, j) => b + interest[j] + (saved - out_) * sh[j]);
     out.push({ key, capital: round2(bal.reduce((a, b) => a + b, 0)), saved, interest: round2(interest.reduce((a, b) => a + b, 0)), closed: !!snap, balances: bal.map(round2) });
   }
   return out;
@@ -279,4 +299,101 @@ export function streakDays(state, now = new Date()) {
     d.setDate(d.getDate() - 1);
   }
   return n;
+}
+
+
+/* ---------- Scénarios ---------- */
+/**
+ * Un scénario modifie une copie de l'état, jamais l'état réel :
+ * { salary, salaryFrom, amounts: { itemId: montant }, removed: [itemId], extra: [ligne], withdrawals: [{ month, amount }] }
+ */
+export function applyScenario(state, sc) {
+  if (!sc) return state;
+  const removed = new Set(sc.removed || []);
+  const amounts = sc.amounts || {};
+  const items = state.items
+    .filter((i) => !removed.has(i.id))
+    .map((i) => (amounts[i.id] != null ? { ...i, amount: amounts[i.id] } : i));
+  (sc.extra || []).forEach((x, n) => items.push({ id: x.id || `extra-${n}`, rec: 'mensuel', ...x }));
+  const settings = { ...state.settings, salaryChanges: [...(state.settings.salaryChanges || [])] };
+  if (sc.salary != null && sc.salary !== salaryAt(state, sc.salaryFrom || firstOpenMonth(state))) {
+    settings.salaryChanges.push({ from: sc.salaryFrom || firstOpenMonth(state), amount: sc.salary });
+  }
+  return { ...state, items, settings, withdrawals: [...(state.withdrawals || []), ...(sc.withdrawals || [])] };
+}
+
+export const HORIZON = '2027-12';
+
+/** Chiffres clés d'un scénario (ou du budget réel si sc est nul). */
+export function scenarioStats(state, sc, horizon = HORIZON) {
+  const s2 = applyScenario(state, sc);
+  const open = firstOpenMonth(s2);
+  const froms = [addMonths(open, 1), sc?.salaryFrom, ...(sc?.extra || []).map((x) => x.from)].filter(Boolean);
+  const ref = froms.sort().at(-1);
+  const std = planMonth(s2, ref, { includePonctuel: false, withCarry: false });
+  const months = Math.max(2, monthDiff(s2.settings.startMonth, horizon) + 1);
+  const series = project(s2, months);
+  const r = reachDate(s2, 10000);
+  return {
+    ref, saved: std.saved, free: std.free, savingsLine: std.savingsLine, expenses: std.expenses, income: std.income,
+    rate: std.income > 0 ? std.saved / std.income : 0,
+    reach10k: r.reached ? 'atteint' : r.key, end: series[series.length - 1].capital, series,
+  };
+}
+
+/* ---------- « Je peux me l'acheter ? » ---------- */
+const PALIER_VALUES = [3000, 5000, 10000];
+
+/**
+ * mode : 'now' (payé sur le budget de ce mois), 'savings' (pris sur le capital), 'split' (en n fois, à partir de ce mois).
+ */
+export function purchaseScenario(state, { price, mode, n = 3, name = 'Achat' }, now = new Date()) {
+  const key = todayKey(now) < firstOpenMonth(state) ? firstOpenMonth(state) : todayKey(now);
+  if (mode === 'savings') return { withdrawals: [{ month: key, amount: price, name }] };
+  const parts = mode === 'split' ? Math.max(2, n) : 1;
+  const per = round2(price / parts);
+  return {
+    extra: Array.from({ length: parts }, (_, i) => ({
+      id: `achat-${i}`, name: parts > 1 ? `${name} (${i + 1}/${parts})` : name, amount: per, cat: 'dette', rec: 'ponctuel', month: addMonths(key, i),
+    })),
+  };
+}
+
+export function simulatePurchase(state, { price, mode, n = 3, name }, now = new Date()) {
+  const key = todayKey(now) < firstOpenMonth(state) ? firstOpenMonth(state) : todayKey(now);
+  const sc = purchaseScenario(state, { price, mode, n, name }, now);
+  const after = applyScenario(state, sc);
+  const fcB = forecastMonth(state, key);
+  const fcA = forecastMonth(after, key);
+  const capNow = currentCapital(state);
+  const months = Math.max(2, monthDiff(state.settings.startMonth, HORIZON) + 1);
+  const endB = project(state, months).at(-1).capital;
+  const endA = project(after, months).at(-1).capital;
+  const delayOf = (v) => {
+    const b = reachDate(state, v); const a = reachDate(after, v);
+    if (b.reached) return { v, before: 'atteint', after: a.reached ? 'atteint' : a.key, delay: 0 };
+    return { v, before: b.key, after: a.key, delay: b.key && a.key ? monthDiff(b.key, a.key) : null };
+  };
+  const paliers = PALIER_VALUES.map(delayOf);
+  const next = paliers.find((p) => p.before !== 'atteint') || paliers.at(-1);
+  const per = mode === 'split' ? round2(price / Math.max(2, n)) : price;
+
+  let verdict; let title; let detail;
+  if (mode === 'savings') {
+    if (price > capNow) { verdict = 'bad'; title = 'Pas assez d\'épargne'; detail = `Ton capital actuel (${Math.round(capNow)} €) ne couvre pas cet achat.`; }
+    else if ((next.delay ?? 99) <= 1) { verdict = 'ok'; title = 'Oui, sans souci'; detail = 'Ton budget du mois ne bouge pas, et tes objectifs reculent d\'un mois au plus.'; }
+    else if ((next.delay ?? 99) <= 3) { verdict = 'warn'; title = 'Oui, mais ça se sent'; detail = `Ton prochain palier recule de ${next.delay} mois.`; }
+    else { verdict = 'bad'; title = 'Ça coûte cher à ton épargne'; detail = next.after ? `Ton prochain palier recule de ${next.delay} mois.` : 'Ton prochain palier devient hors de portée.'; }
+  } else {
+    const freeA = fcA.free; const savedA = fcA.saved;
+    if (freeA >= 0) { verdict = 'ok'; title = 'Oui, ça rentre'; detail = mode === 'split' ? `${Math.round(per)} €/mois rentrent dans ton reste libre.` : 'Ça rentre dans ton reste libre de ce mois, ton épargne ne bouge pas.'; }
+    else if (savedA >= 0) { verdict = 'warn'; title = 'Oui, mais en rognant l\'épargne'; detail = `Ton virement épargne de ce mois baisse de ${Math.round(-freeA)} €.`; }
+    else { verdict = 'bad'; title = 'Ce mois-ci, ça ne passe pas'; detail = `Il manquerait ${Math.round(-savedA)} € : il faudrait puiser dans ton capital.`; }
+  }
+  return {
+    key, verdict, title, detail, per, scenario: sc,
+    freeBefore: fcB.free, freeAfter: fcA.free, savedBefore: fcB.saved, savedAfter: fcA.saved,
+    capitalNow: capNow, capitalAfter: mode === 'savings' ? capNow - price : capNow,
+    endBefore: endB, endAfter: endA, paliers, next,
+  };
 }

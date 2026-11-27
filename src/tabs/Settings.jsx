@@ -24,7 +24,7 @@ function Row({ icon: I, label, sub, onClick, danger }) {
 }
 
 export default function Settings() {
-  const { state, update, notify, backupNow, replaceState, saveMode } = useApp();
+  const { state, update, notify, backupNow, replaceState, saveMode, go } = useApp();
   const [info, setInfo] = useState(null);
   const [panel, setPanel] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -57,7 +57,9 @@ export default function Settings() {
 
   return (
     <div>
-      <PageTitle eyebrow="Sauvegarde & sécurité" title="Réglages" />
+      <PageTitle eyebrow="Sauvegarde & sécurité" title="Réglages" right={
+        <button onClick={() => go('home')} className="press h-11 px-4 rounded-full bg-card border border-line text-[15px] font-semibold text-accent">Terminé</button>
+      } />
 
       {/* État du stockage */}
       <section className="card p-4 mb-5 space-y-3">
@@ -120,7 +122,7 @@ export default function Settings() {
       <section className="card overflow-hidden mb-5">
         <Row icon={RotateCcw} label="Réinitialiser" sub="Revenir aux données de départ" danger onClick={() => setPanel('reset')} />
       </section>
-      <p className="px-1 text-[12px] text-faint">Budget · version 2.0 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
+      <p className="px-1 text-[12px] text-faint">Budget · version 3.0 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
 
       <Sheet open={panel === 'import'} onClose={() => setPanel(null)} title="Restaurer">
         {err ? (

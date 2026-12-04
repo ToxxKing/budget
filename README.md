@@ -1,6 +1,6 @@
 # Budget — PWA iPhone hors connexion
 
-Application de budget personnel installable sur l'écran d'accueil de l'iPhone. Elle fonctionne sans connexion et garde toutes les données sur l'appareil.
+Application de budget personnel installable sur l'écran d'accueil de l'iPhone. Elle fonctionne sans connexion et garde toutes les données sur l'appareil. Seul l'assistant IA (optionnel) a besoin d'internet.
 
 ## Mettre en ligne (une seule fois, ~5 min)
 
@@ -36,6 +36,22 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 
 **À savoir :** supprimer l'icône de l'écran d'accueil efface les données. Sauvegarde avant. L'appli accepte aussi les sauvegardes JSON de la première version (artifact claude.ai).
 
+## Assistant IA gratuit (optionnel, Gemini)
+
+Bouton ✨ sur l'accueil et dans l'onglet Budget : tu parles de ce que tu dois payer ou recevoir, l'assistant pose les questions utiles puis modifie le budget directement (bouton **Annuler** après chaque modification).
+
+- **Gratuit** : il utilise le quota gratuit de l'API Gemini de Google. Crée une clé dans Google AI Studio (aistudio.google.com) et colle-la dans Réglages → Assistant IA. Un abonnement Gemini / Google AI Pro n'est pas nécessaire : il ne s'applique pas à l'API.
+- **Limites** : le quota gratuit dépend du modèle et du compte (page « Rate limit » d'AI Studio). Si tu l'atteins, l'assistant te le dit : réessaie plus tard.
+- **Modèle** : modifiable dans Réglages. Choisis un modèle Flash ou Flash-Lite qui a un quota gratuit.
+- **Clé** : stockée sur l'appareil, hors de l'état du budget, donc jamais dans les sauvegardes JSON/CSV.
+- **Données envoyées** : uniquement quand tu écris à l'assistant : tes messages et un résumé du budget (lignes, montants, capital). D'après les conditions de Google, avec le quota gratuit, hors Europe, ces données peuvent être réutilisées et relues par des humains ; en Europe, les règles des offres payantes s'appliquent. Évite d'y écrire des infos très sensibles.
+- **Certitude des lignes** (réglable aussi à la main dans la feuille d'une ligne) :
+  - *certain* : compté dans le budget ;
+  - *probable* : une dépense est comptée (prudence), un revenu ne l'est pas ;
+  - *possible* : jamais compté, mais suivi à part : « pire cas » (dépenses possibles) et « meilleur cas » (revenus incertains).
+  Une ligne cochée « payée » ou « reçue » compte toujours : elle est arrivée.
+- **Les chiffres viennent du moteur**, pas de l'IA : les outils (`src/lib/assistant.js`) modifient une copie de l'état et renvoient l'impact calculé par `engine.js`.
+
 ## Développement
 
 ```bash
@@ -51,7 +67,9 @@ npm run build    # build de production dans dist/
 src/
   lib/
     engine.js       Moteur de calcul pur (prévu, réel, clôture, reports, comptes, projections, objectifs)
-    engine.test.js  12 tests Vitest
+    engine.test.js  Tests Vitest du moteur (dont la certitude des lignes)
+    assistant.js    Outils de l'assistant IA, contexte, appel API
+    assistant.test.js  Tests des outils de l'assistant
     defaults.js     Données de départ, catégories, migration v1 → v2
     storage.js      IndexedDB + secours localStorage, persistance, détection PWA
     backup.js       Export JSON/CSV par partage iOS, import

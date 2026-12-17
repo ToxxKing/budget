@@ -25,6 +25,12 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.1
+
+- Comptes réels au 17 décembre 2026 (relevé BoursoBank) : Hadrien remboursé, 250 € pour maman, 904 € mis de côté (liquide + Trade Republic), 448,80 € de dépenses saisies.
+- Scooter + carte grise (2 840 €) en janvier, équipement (300 €) en février.
+- Moi → « Mettre à jour avec mes comptes du 17 décembre » applique tout ça sur une appli déjà installée (annulable).
+
 ## Nouveautés de la version 4.0
 
 - **Nouvelle interface** : fond bordeaux, grosses cartes de couleur, police Bricolage Grotesque (embarquée, marche hors connexion).

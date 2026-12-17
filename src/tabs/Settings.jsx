@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CloudUpload, Upload, FileText, Landmark, RotateCcw, ShieldCheck, Smartphone, AlertTriangle, HardDrive, SlidersHorizontal, PiggyBank, PieChart, FlaskConical, Wand2 } from 'lucide-react';
 import { useApp } from '../lib/store';
-import { defaultState, realItems, realSettings, LIVRET_A_RATE, LIVRET_A_UNTIL, REGULATED_KINDS } from '../lib/defaults';
+import { defaultState, realItems, realSettings, realPaid, realExpenses, LIVRET_A_RATE, LIVRET_A_UNTIL, REGULATED_KINDS } from '../lib/defaults';
 import { eur, parseAmount, toInput } from '../lib/format';
 import { addMonths, monthLabel, monthRange, todayKey } from '../lib/dates';
 import { backupFilename, parseBackup, shareOrDownload, toCSV } from '../lib/backup';
@@ -77,11 +77,15 @@ export default function Settings() {
         <Row icon={PieChart} label="Analyses" sub="Où part ton argent, mois par mois" onClick={() => go('analyses')} />
         <Row icon={PiggyBank} label="Épargne" sub="Comptes, objectifs et projection" onClick={() => go('savings')} />
         <Row icon={FlaskConical} label="Comparer des scénarios" sub="Et si je gagnais plus, ou dépensais moins ?" onClick={() => go('simulate')} />
-        <Row icon={Wand2} label="Recharger mes chiffres de décembre 2026" sub="Paies, charges, dettes et scooter de ton plan (annulable)" onClick={() => {
-          updateUndoable((s) => ({ ...s, items: realItems(), settings: { ...s.settings, ...realSettings() } }), 'Chiffres de décembre 2026 rechargés');
+        <Row icon={Wand2} label="Mettre à jour avec mes comptes du 17 décembre" sub="Plan, scooter, ce qui est payé et tes dépenses BoursoBank (annulable)" onClick={() => {
+          updateUndoable((s) => {
+            const ex = realExpenses();
+            const ids = new Set(ex.map((e) => e.id));
+            return { ...s, items: realItems(), settings: { ...s.settings, ...realSettings() }, paid: { ...s.paid, ...realPaid() }, expenses: [...s.expenses.filter((e) => !ids.has(e.id)), ...ex] };
+          }, 'Comptes du 17 décembre chargés');
         }} />
       </section>
-      <p className="mb-5 px-1 text-[12px] text-faint">Tes dépenses saisies sont gardées. Seules les lignes du budget et les paies prévues sont remplacées.</p>
+      <p className="mb-5 px-1 text-[12px] text-faint">Tes dépenses déjà saisies sont gardées. Le budget, les paies prévues et ce qui est payé en décembre sont mis à jour.</p>
 
       {/* État du stockage */}
       <section className="card p-4 mb-5 space-y-3">
@@ -162,7 +166,7 @@ export default function Settings() {
       <section className="card overflow-hidden mb-5">
         <Row icon={RotateCcw} label="Réinitialiser" sub="Revenir aux données de départ" danger onClick={() => setPanel('reset')} />
       </section>
-      <p className="px-1 text-[12px] text-faint">Budget · version 4.0 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
+      <p className="px-1 text-[12px] text-faint">Budget · version 4.1 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
 
       <Sheet open={panel === 'import'} onClose={() => setPanel(null)} title="Restaurer">
         {err ? (

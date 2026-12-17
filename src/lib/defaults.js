@@ -45,13 +45,42 @@ export const realItems = () => ([
   { id: 'klarna', name: 'Klarna', amount: 60, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
   { id: 'cooltra', name: 'Cooltra', amount: 17, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
   { id: 'yego', name: 'Yego', amount: 15, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
-  { id: 'scooter', name: 'Scooter 125', amount: 3140, cat: 'projet', rec: 'ponctuel', month: '2027-01', note: 'Scooter 2 700 € · carte grise 140 € · équipement 300 €' },
+  { id: 'scooter', name: 'Scooter 125 + carte grise', amount: 2840, cat: 'projet', rec: 'ponctuel', month: '2027-01', note: 'Scooter 2 700 € + carte grise et plaque 140 €' },
+  { id: 'equipement', name: 'Équipement scooter', amount: 300, cat: 'projet', rec: 'ponctuel', month: '2027-02', note: 'Casque, gants homologués, antivol SRA' },
   { id: 'formation', name: 'Formation 7 h', amount: 300, cat: 'projet', rec: 'ponctuel', month: '2027-01', maybe: true, note: 'Seulement si elle n\'est pas encore payée' },
   { id: 'virement-epargne', name: 'Virement épargne', amount: 500, cat: 'epargne', rec: 'mensuel', from: '2026-12', day: 1 },
   { id: 'site-1', name: 'Site internet — tranche 1', amount: 300, cat: 'revenu', rec: 'ponctuel', month: '2026-12', day: null },
   { id: 'site-2', name: 'Site internet — tranche 2', amount: 300, cat: 'revenu', rec: 'ponctuel', month: '2027-01', day: null },
   { id: 'prime-q4', name: 'Prime Q4 (bonus)', amount: 475, cat: 'revenu', rec: 'ponctuel', month: '2027-02', maybe: true, note: 'Pas promise : comptée seulement si elle tombe' },
 ]);
+/** Ce qui est déjà payé en décembre 2026 (relevé BoursoBank du 17/12). */
+export const realPaid = () => {
+  const at = '2026-12-17T06:00:00.000Z';
+  return {
+    '2026-12:hadrien': { at, amount: 300 },
+    '2026-12:maman': { at, amount: 250 },
+    '2026-12:coiffeur': { at, amount: 25 },
+    '2026-12:ugc': { at, amount: 20 },
+    '2026-12:canal': { at, amount: 15.99 },
+    // 500 € en liquide + 404 € sur Trade Republic, mis de côté
+    '2026-12:virement-epargne': { at, amount: 904 },
+  };
+};
+
+/** Dépenses du relevé BoursoBank du 9 au 17 décembre 2026 (hors épargne, maman, Hadrien et charges cochées). */
+export const realExpenses = () => ([
+  ['2026-12-10', 'cadeau-salma', 50, 'Virement Salma'],
+  ['2026-12-10', null, 15.12, 'Yego'], ['2026-12-10', null, 12.18, 'Yego'], ['2026-12-10', null, 11.78, 'Yego'],
+  ['2026-12-10', null, 25.62, 'Pathé'], ['2026-12-10', null, 8.3, 'Pathé'], ['2026-12-10', null, 20, 'Revolut'],
+  ['2026-12-10', null, 20, 'Buffet Dost'], ['2026-12-10', null, 45.45, 'TotalEnergies'], ['2026-12-10', null, 8.4, 'Coca-Cola (2)'],
+  ['2026-12-11', null, 24.95, 'Auchan'], ['2026-12-11', null, 11.87, 'Joybuy'],
+  ['2026-12-13', null, 5.5, 'Selecta (3)'], ['2026-12-13', null, 5.04, 'Jelo'], ['2026-12-13', null, 4, 'Virement vers moi'],
+  ['2026-12-14', null, 7.1, 'Selecta (4)'], ['2026-12-14', null, 5.04, 'Jelo'],
+  ['2026-12-15', null, 3.3, 'Selecta (2)'], ['2026-12-15', null, 6.62, 'Jelo'], ['2026-12-15', null, 30, 'Revolut'], ['2026-12-15', null, 7.4, 'Virement vers moi'],
+  ['2026-12-16', null, 21.6, 'Anthropic'], ['2026-12-16', null, 4.99, 'Twitch'], ['2026-12-16', null, 29.9, 'Yego'],
+  ['2026-12-17', null, 15.14, 'Yego'], ['2026-12-17', null, 21.9, 'NAV Paris'], ['2026-12-17', null, 17.7, 'Pathé Alésia'], ['2026-12-17', null, 9.9, 'SPM Paris'],
+].map(([date, itemId, amount, note], i) => ({ id: `bourso-2612-${i}`, itemId, amount, note, date })));
+
 export const realSettings = () => ({
   salary: 2100, payDay: 10, startMonth: '2026-12',
   salaryChanges: [{ from: '2027-01', amount: 2380 }, { from: '2027-02', amount: 1140 }],
@@ -62,8 +91,8 @@ export const defaultState = () => ({
   settings: { ...realSettings(), remindDays: 7, firstName: 'Mohamed', livretRate: LIVRET_A_RATE, livretRateUntil: LIVRET_A_UNTIL },
   accounts: [{ id: 'epargne', name: 'Épargne', kind: 'epargne', balance: 0, rate: 0, share: 100 }],
   items: realItems(),
-  expenses: [],
-  paid: {},
+  expenses: realExpenses(),
+  paid: realPaid(),
   months: {},
   pots: [],
   scenarios: [],

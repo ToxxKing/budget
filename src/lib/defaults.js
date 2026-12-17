@@ -1,5 +1,6 @@
 import { dayKeyOf } from './dates';
 import { standardMonth } from './engine';
+import { salaryChangesFrom } from './paie';
 
 export const SCHEMA_VERSION = 4;
 
@@ -45,14 +46,17 @@ export const realItems = () => ([
   { id: 'klarna', name: 'Klarna', amount: 60, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
   { id: 'cooltra', name: 'Cooltra', amount: 17, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
   { id: 'yego', name: 'Yego', amount: 15, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
-  { id: 'scooter', name: 'Scooter 125 + carte grise', amount: 2840, cat: 'projet', rec: 'ponctuel', month: '2027-01', note: 'Scooter 2 700 € + carte grise et plaque 140 €' },
-  { id: 'equipement', name: 'Équipement scooter', amount: 300, cat: 'projet', rec: 'ponctuel', month: '2027-02', note: 'Casque, gants homologués, antivol SRA' },
+  { id: 'scooter', name: 'Scooter : 1er paiement', amount: 2300, cat: 'projet', rec: 'ponctuel', month: '2027-01', note: 'Sur 2 700 € de scooter' },
+  { id: 'scooter-2', name: 'Scooter : le reste', amount: 840, cat: 'projet', rec: 'ponctuel', month: '2027-02', note: 'Reste du scooter 400 € + carte grise 140 € + équipement 300 €' },
   { id: 'formation', name: 'Formation 7 h', amount: 300, cat: 'projet', rec: 'ponctuel', month: '2027-01', maybe: true, note: 'Seulement si elle n\'est pas encore payée' },
   { id: 'virement-epargne', name: 'Virement épargne', amount: 500, cat: 'epargne', rec: 'mensuel', from: '2026-12', day: 1 },
   { id: 'site-1', name: 'Site internet — tranche 1', amount: 300, cat: 'revenu', rec: 'ponctuel', month: '2026-12', day: null },
   { id: 'site-2', name: 'Site internet — tranche 2', amount: 300, cat: 'revenu', rec: 'ponctuel', month: '2027-01', day: null },
   { id: 'prime-q4', name: 'Prime Q4 (bonus)', amount: 475, cat: 'revenu', rec: 'ponctuel', month: '2027-02', maybe: true, note: 'Pas promise : comptée seulement si elle tombe' },
 ]);
+/** Les paies prévues suivent toujours les nuits de la mission. */
+export const withPays = (settings) => (settings.mission ? { ...settings, salaryChanges: salaryChangesFrom(settings.mission) } : settings);
+
 /** Ce qui est déjà payé en décembre 2026 (relevé BoursoBank du 17/12). */
 export const realPaid = () => {
   const at = '2026-12-17T06:00:00.000Z';
@@ -81,9 +85,11 @@ export const realExpenses = () => ([
   ['2026-12-17', null, 15.14, 'Yego'], ['2026-12-17', null, 21.9, 'NAV Paris'], ['2026-12-17', null, 17.7, 'Pathé Alésia'], ['2026-12-17', null, 9.9, 'SPM Paris'],
 ].map(([date, itemId, amount, note], i) => ({ id: `bourso-2612-${i}`, itemId, amount, note, date })));
 
-export const realSettings = () => ({
+export const realSettings = () => withPays({
   salary: 2100, payDay: 10, startMonth: '2026-12',
-  salaryChanges: [{ from: '2027-01', amount: 2380 }, { from: '2027-02', amount: 1140 }],
+  // Mission d'intérim : nuits du vendredi au lundi, sauf le 25 décembre (écran « Ma paie »).
+  // Les paies prévues sont calculées à partir des nuits.
+  mission: { start: '2026-11-09', end: '2027-01-02', flexEnd: '2027-01-12', days: [5, 6, 0, 1], off: ['2026-12-25'], extra: [], actual: { '2026-11': { brut: 2667.14, net: 2096.6, nights: 14, sundays: 3 } } },
 });
 
 export const defaultState = () => ({
@@ -141,7 +147,7 @@ export function migrate(input) {
   if (s.version < 3) {
     // L'épargne devient une ligne du budget : 75 % du surplus du mois type, arrondi aux 50 € inférieurs.
     if (!s.items.some((i) => i.cat === 'epargne')) {
-      const probe = { ...base, ...s, settings: { ...base.settings, ...s.settings }, months: s.months || {} };
+      const probe = { ...base, ...s, settings: { ...base.settings, salaryChanges: [], mission: null, ...s.settings }, months: s.months || {} };
       const surplus = standardMonth(probe).saved;
       const amount = Math.max(0, Math.floor((surplus * 0.75) / 50) * 50);
       const from = s.settings.startMonth && s.settings.startMonth >= '2026-12' ? s.settings.startMonth : '2026-12';

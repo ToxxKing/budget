@@ -25,10 +25,18 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.3
+
+- Écran « Ma paie » (touche la carte « Prochaine paie ») : tes nuits sont préremplies (vendredi au lundi, jusqu'au 2 janvier, sans le 25 décembre). Touche une nuit pour la retirer ou l'ajouter (jusqu'au 12 janvier, souplesse du contrat).
+- Brut, net (≈ 78,6 %), date de virement, et en dernière paie l'indemnité de fin de mission + congés payés (10 % + 10 %). Les paies prévues du budget suivent automatiquement.
+
+## Nouveautés de la version 4.2
+
+- Scooter payé en deux fois : 2 300 € en janvier, 840 € en février (reste du scooter, carte grise, équipement).
+
 ## Nouveautés de la version 4.1
 
 - Comptes réels au 17 décembre 2026 (relevé BoursoBank) : Hadrien remboursé, 250 € pour maman, 904 € mis de côté (liquide + Trade Republic), 448,80 € de dépenses saisies.
-- Scooter + carte grise (2 840 €) en janvier, équipement (300 €) en février.
 - Moi → « Mettre à jour avec mes comptes du 17 décembre » applique tout ça sur une appli déjà installée (annulable).
 
 ## Nouveautés de la version 4.0

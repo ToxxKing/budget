@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CloudUpload, Upload, FileText, Landmark, RotateCcw, ShieldCheck, Smartphone, AlertTriangle, HardDrive, SlidersHorizontal, PiggyBank, PieChart, FlaskConical, Wand2 } from 'lucide-react';
+import { CloudUpload, Upload, FileText, Landmark, RotateCcw, ShieldCheck, Smartphone, AlertTriangle, HardDrive, SlidersHorizontal, Moon, PiggyBank, PieChart, FlaskConical, Wand2 } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { defaultState, realItems, realSettings, realPaid, realExpenses, LIVRET_A_RATE, LIVRET_A_UNTIL, REGULATED_KINDS } from '../lib/defaults';
 import { eur, parseAmount, toInput } from '../lib/format';
@@ -73,6 +73,7 @@ export default function Settings() {
 
       {/* Outils */}
       <section className="card divide-y divide-line overflow-hidden mb-2">
+        <Row icon={Moon} label="Ma paie" sub="Coche tes nuits, l'appli calcule ta paie" onClick={() => go('paie')} />
         <Row icon={SlidersHorizontal} label="Mon budget détaillé" sub="Salaire, charges, dettes, virement épargne" onClick={() => go('budget')} />
         <Row icon={PieChart} label="Analyses" sub="Où part ton argent, mois par mois" onClick={() => go('analyses')} />
         <Row icon={PiggyBank} label="Épargne" sub="Comptes, objectifs et projection" onClick={() => go('savings')} />
@@ -166,7 +167,7 @@ export default function Settings() {
       <section className="card overflow-hidden mb-5">
         <Row icon={RotateCcw} label="Réinitialiser" sub="Revenir aux données de départ" danger onClick={() => setPanel('reset')} />
       </section>
-      <p className="px-1 text-[12px] text-faint">Budget · version 4.1 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
+      <p className="px-1 text-[12px] text-faint">Budget · version 4.3 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
 
       <Sheet open={panel === 'import'} onClose={() => setPanel(null)} title="Restaurer">
         {err ? (

@@ -12,6 +12,7 @@ import Analyses from './tabs/Analyses';
 import Projets from './tabs/Projets';
 import Depenses from './tabs/Depenses';
 import Acheter from './tabs/Acheter';
+import Paie from './tabs/Paie';
 
 // 4 onglets + le bouton d'ajout au centre : la saisie d'une dépense est à un pouce depuis n'importe quel écran.
 const TABS = [
@@ -22,7 +23,7 @@ const TABS = [
   { id: 'settings', label: 'Moi', icon: User },
 ];
 // Pages ouvertes depuis un onglet : l'onglet parent reste allumé.
-const PARENT = { budget: 'depenses', analyses: 'depenses', savings: 'settings', simulate: 'settings', acheter: 'home' };
+const PARENT = { budget: 'depenses', analyses: 'depenses', savings: 'settings', simulate: 'settings', acheter: 'home', paie: 'home' };
 
 function Shell() {
   const { state, toast, tab, go, openSheet } = useApp();
@@ -40,6 +41,7 @@ function Shell() {
         {tab === 'projets' && <Projets />}
         {tab === 'depenses' && <Depenses />}
         {tab === 'acheter' && <Acheter />}
+        {tab === 'paie' && <Paie />}
       </main>
 
       <nav className="tabbar fixed bottom-0 inset-x-0 z-30 border-t border-line bg-bg/85 backdrop-blur-xl" aria-label="Navigation principale">

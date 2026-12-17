@@ -97,11 +97,11 @@ export default function Home() {
       </section>
 
       <div className="grid grid-cols-2 gap-3">
-        <button onClick={() => go('budget')} className="press rounded-[24px] bg-gold text-gold-ink p-4 min-h-[150px] flex flex-col text-left">
+        <button onClick={() => go(state.settings.mission ? 'paie' : 'budget')} className="press rounded-[24px] bg-gold text-gold-ink p-4 min-h-[150px] flex flex-col text-left">
           <div className="text-[13px] font-bold">Prochaine paie</div>
           <div className="num text-[26px] font-extrabold tracking-tight leading-tight">~{eur(nextPay, 0)}</div>
           <div className="text-[13px] font-bold">le {dayMonth(sp.payday)}</div>
-          <div className="mt-auto text-[12.5px] font-semibold leading-snug">Montant prudent, modifiable dans ton budget</div>
+          <div className="mt-auto text-[12.5px] font-semibold leading-snug">Touche pour voir le calcul et cocher tes nuits</div>
         </button>
         {lastChange ? (
           <div className="rounded-[24px] bg-card p-4 min-h-[150px] flex flex-col">

@@ -3,10 +3,12 @@ export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
+      fontFamily: { display: ['"Bricolage Grotesque"', '-apple-system', 'system-ui', 'sans-serif'] },
       colors: {
-        bg: '#09090b', card: '#121215', card2: '#18181c', line: '#27272a', line2: '#3f3f46',
-        fg: '#fafafa', muted: '#a1a1aa', faint: '#71717a',
-        accent: '#8fa8ff', 'accent-ink': '#0b1026', good: '#4ade80', warn: '#fbbf24', bad: '#f87171',
+        bg: '#380c1b', card: '#511729', card2: '#652238', line: '#6e2a40', line2: '#8a3c55',
+        fg: '#f8eef0', muted: '#e0bcc6', faint: '#c497a4',
+        accent: '#c8f560', 'accent-ink': '#10220a', good: '#4ade80', warn: '#ffc93c', bad: '#ff8a8a',
+        blue: '#2346ff', gold: '#ffc93c', 'gold-ink': '#2a1600', purple: '#6c2bd9', lime: '#c8f560', 'lime-ink': '#10220a',
       },
     },
   },

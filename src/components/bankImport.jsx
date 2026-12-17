@@ -1,0 +1,140 @@
+import { useMemo, useRef, useState } from 'react';
+import { Landmark, Upload, AlertTriangle, Sparkles, Check } from 'lucide-react';
+import { useApp } from '../lib/store';
+import { CATS } from '../lib/defaults';
+import { eur } from '../lib/format';
+import { formatDay, monthLabel } from '../lib/dates';
+import { isEnvelope } from '../lib/engine';
+import { applyImport, decodeBytes, importedIds, parseStatement, suggest, targetsFor } from '../lib/bankImport';
+import { Sheet, PrimaryBtn, GhostBtn, Chip } from './ui';
+
+const WHY = { rule: 'appris', name: 'reconnu', shop: 'enseigne' };
+
+/** Libellé d'une cible dans la liste déroulante. */
+function optionLabel(it, credit) {
+  if (credit) return `Reçu : ${it.name}`;
+  if (isEnvelope(it)) return `Dépense : ${it.name}`;
+  return `Payé : ${it.name}`;
+}
+
+/**
+ * Import d'un relevé bancaire (CSV ou OFX) : l'appli lit le fichier sur l'iPhone, propose une catégorie
+ * pour chaque opération, et l'utilisateur corrige avant de valider. Les corrections sont retenues.
+ */
+export function BankImportSheet() {
+  const { state, updateUndoable, sheet, closeSheet } = useApp();
+  const open = sheet?.type === 'bank';
+  const fileRef = useRef(null);
+  const [rows, setRows] = useState(null); // [{ tx, suggested, why, target }]
+  const [skipped, setSkipped] = useState(0);
+  const [err, setErr] = useState('');
+  const [showCredits, setShowCredits] = useState(false);
+
+  const close = () => { setRows(null); setErr(''); setSkipped(0); closeSheet(); };
+
+  const onFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const text = decodeBytes(await f.arrayBuffer());
+      const all = parseStatement(text);
+      if (!all.length) { setErr("Aucune opération trouvée. Vérifie que c'est bien un relevé au format CSV ou OFX."); setRows(null); return; }
+      const done = importedIds(state);
+      const fresh = all.filter((t) => !done.has(t.id));
+      setSkipped(all.length - fresh.length);
+      setRows(fresh.map((tx) => { const s = suggest(state, tx); return { tx, suggested: s.target, why: s.why, target: s.target }; }));
+      setErr('');
+    } catch (x) {
+      setErr('Impossible de lire ce fichier.');
+      setRows(null);
+    }
+  };
+
+  const setTarget = (id, target) => setRows((rs) => rs.map((r) => (r.tx.id === id ? { ...r, target } : r)));
+
+  const toImport = rows?.filter((r) => r.target !== 'ignore').length ?? 0;
+  const visible = rows?.filter((r) => showCredits || !r.tx.credit || r.target !== 'ignore') ?? [];
+  const hiddenCredits = (rows?.length ?? 0) - visible.length;
+  const total = useMemo(() => (rows || []).filter((r) => r.target !== 'ignore' && !r.tx.credit).reduce((a, r) => a + r.tx.amount, 0), [rows]);
+  const range = rows?.length ? `du ${formatDay(rows[0].tx.date, { day: 'numeric', month: 'short' })} au ${formatDay(rows.at(-1).tx.date, { day: 'numeric', month: 'short' })}` : '';
+
+  const confirm = () => {
+    updateUndoable((s) => applyImport(s, rows).state, `${toImport} opération${toImport > 1 ? 's' : ''} importée${toImport > 1 ? 's' : ''}`, 'good');
+    close();
+  };
+
+  return (
+    <Sheet open={open} onClose={close} title="Importer un relevé" full={!!rows?.length}>
+      <input ref={fileRef} id="bank-file" type="file" accept=".csv,.ofx,.qfx,text/csv,text/plain,application/x-ofx" className="hidden" onChange={onFile} />
+
+      {!rows && (
+        <>
+          <div className="card p-4 mb-4 text-[14px] text-muted space-y-2">
+            <div className="flex items-center gap-2 text-fg font-semibold"><Landmark size={18} className="text-accent" /> Comment faire</div>
+            <p>1. Dans l'appli ou le site de ta banque, télécharge le relevé de tes opérations au format <b className="text-fg">CSV</b> ou <b className="text-fg">OFX</b> (souvent dans « Comptes » → « Exporter » ou « Télécharger »).</p>
+            <p>2. Enregistre-le dans Fichiers, puis choisis-le ici.</p>
+            <p>3. Vérifie les catégories proposées, corrige si besoin, et valide. L'appli retient tes corrections pour la prochaine fois.</p>
+          </div>
+          {err && <div className="mb-4 rounded-2xl border border-bad/40 bg-bad/10 p-4 text-[14px] text-bad flex gap-2"><AlertTriangle size={18} className="shrink-0" />{err}</div>}
+          <PrimaryBtn onClick={() => fileRef.current?.click()}><Upload size={18} /> Choisir le relevé</PrimaryBtn>
+          <p className="mt-3 text-[12px] text-faint text-center">Le fichier est lu sur ton iPhone et n'est envoyé nulle part. Les opérations déjà importées ne sont jamais ajoutées deux fois.</p>
+        </>
+      )}
+
+      {rows && !rows.length && (
+        <>
+          <div className="card p-4 mb-4 text-[15px] flex gap-3 items-center"><Check size={20} className="text-good" /> Toutes les opérations de ce relevé ({skipped}) sont déjà importées.</div>
+          <GhostBtn className="w-full" onClick={() => setRows(null)}>Choisir un autre fichier</GhostBtn>
+        </>
+      )}
+
+      {rows?.length > 0 && (
+        <>
+          <p className="text-[14px] text-muted mb-3">
+            {rows.length} opération{rows.length > 1 ? 's' : ''} ({range}){skipped ? `, ${skipped} déjà importée${skipped > 1 ? 's' : ''}` : ''}. Vérifie la catégorie de chacune.
+          </p>
+          <div className="card divide-y divide-line mb-3">
+            {visible.map(({ tx, target, why, suggested }) => {
+              const closed = !!state.months[tx.date.slice(0, 7)];
+              const options = targetsFor(state, tx);
+              const it = state.items.find((i) => i.id === target);
+              const color = target === 'ignore' ? 'var(--faint)' : target === 'autre' ? CATS.autre.color : CATS[it?.cat]?.color;
+              return (
+                <div key={tx.id} className={`px-3 py-2.5 ${target === 'ignore' ? 'opacity-60' : ''}`}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="min-w-0 text-[14px] font-medium truncate">{tx.label}</div>
+                    <div className={`num text-[15px] font-semibold whitespace-nowrap ${tx.credit ? 'text-good' : ''}`}>{tx.credit ? '+' : '−'}{eur(tx.amount)}</div>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <span className="text-[12px] text-faint whitespace-nowrap">{formatDay(tx.date, { day: 'numeric', month: 'short' })}</span>
+                    {closed ? (
+                      <span className="text-[12px] text-faint">Mois clôturé : non importé</span>
+                    ) : (
+                      <select aria-label={`Catégorie de ${tx.label}`} value={target} onChange={(e) => setTarget(tx.id, e.target.value)}
+                        className="input !min-h-[36px] !py-1 !text-[13px] flex-1 min-w-0" style={{ borderColor: color }}>
+                        <option value="ignore">Ignorer</option>
+                        {!tx.credit && <option value="autre">Dépense : Hors budget</option>}
+                        {options.map((o) => <option key={o.id} value={o.id}>{optionLabel(o, tx.credit)}</option>)}
+                      </select>
+                    )}
+                    {!closed && WHY[why] && target === suggested && <Chip tone="accent" className="!px-2 !py-0.5"><Sparkles size={11} />{WHY[why]}</Chip>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {hiddenCredits > 0 && (
+            <button onClick={() => setShowCredits(true)} className="mb-3 w-full text-[13px] text-accent">
+              Afficher {hiddenCredits} rentrée{hiddenCredits > 1 ? 's' : ''} d'argent ignorée{hiddenCredits > 1 ? 's' : ''} (salaire, virements reçus…)
+            </button>
+          )}
+          <p className="mb-3 text-[12px] text-faint">Le salaire est déjà compté dans ton budget : laisse-le sur « Ignorer ». Un prélèvement relié à une charge fixe la coche comme payée, au montant réel. Les mois de {[...new Set(rows.map((r) => r.tx.date.slice(0, 7)))].map((k) => monthLabel(k).toLowerCase()).join(', ')} seront mis à jour.</p>
+          <div className="sticky bottom-0 bg-card pt-2 pb-1">
+            <PrimaryBtn onClick={confirm} disabled={!toImport}>Importer {toImport} opération{toImport > 1 ? 's' : ''}{total ? ` · ${eur(total, 0)}` : ''}</PrimaryBtn>
+          </div>
+        </>
+      )}
+    </Sheet>
+  );
+}

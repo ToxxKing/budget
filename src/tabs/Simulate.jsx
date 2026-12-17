@@ -4,7 +4,7 @@ import { useApp } from '../lib/store';
 import { CATS } from '../lib/defaults';
 import { eur, parseAmount, uid } from '../lib/format';
 import { addMonths, monthDiff, monthLabel, monthRange, monthShort } from '../lib/dates';
-import { HORIZON, firstOpenMonth, isEnvelope, itemApplies, salaryAt, scenarioStats, simulatePurchase } from '../lib/engine';
+import { horizonLabel, firstOpenMonth, isEnvelope, itemApplies, salaryAt, scenarioStats, simulatePurchase } from '../lib/engine';
 import { LineChart } from '../components/charts';
 import { AnimatedNumber } from '../components/motion';
 import { Segmented, MonthSelect } from '../components/ui';
@@ -97,7 +97,7 @@ function Purchase() {
                 {mode === 'split' && <div className="text-muted">Soit <b className="text-fg num">{eur(r.per)}</b> par mois pendant {n} mois.</div>}
               </>
             ) : <Line label="Capital aujourd'hui" a={r.capitalNow} b={r.capitalAfter} />}
-            <Line label="Capital fin 2027" a={r.endBefore} b={r.endAfter} />
+            <Line label={`Capital ${horizonLabel().toLowerCase()}`} a={r.endBefore} b={r.endAfter} />
             {r.paliers.filter((x) => x.before !== 'atteint').map((x) => (
               <div key={x.v} className="flex items-center justify-between gap-2">
                 <span className="text-muted">Palier {eur(x.v)}</span>
@@ -180,7 +180,7 @@ function Sandbox({ draft, setDraft, editingId, onSaved }) {
           <div><div className="text-[11px] text-muted">Épargne/mois</div><AnimatedNumber value={cur.saved} duration={350} format={(v) => eur(v, 0)} className="num block text-[18px] font-extrabold" /><div className="num text-[11px]"><Delta v={cur.saved - base.saved} /></div></div>
           <div><div className="text-[11px] text-muted">10 000 €</div><div className="text-[15px] font-extrabold leading-[27px]">{cur.reach10k === 'atteint' ? 'Atteint' : cur.reach10k ? monthShort(cur.reach10k) : 'Jamais'}</div>
             <div className="num text-[11px]">{base.reach10k && cur.reach10k && base.reach10k !== 'atteint' && cur.reach10k !== 'atteint' ? <Delta v={monthDiff(base.reach10k, cur.reach10k)} fmt={(x) => `${x} mois`} good="down" /> : <span className="text-faint">=</span>}</div></div>
-          <div><div className="text-[11px] text-muted">Fin 2027</div><AnimatedNumber value={cur.end} duration={350} format={(v) => eur(v, 0)} className="num block text-[18px] font-extrabold" /><div className="num text-[11px]"><Delta v={cur.end - base.end} /></div></div>
+          <div><div className="text-[11px] text-muted">{horizonLabel()}</div><AnimatedNumber value={cur.end} duration={350} format={(v) => eur(v, 0)} className="num block text-[18px] font-extrabold" /><div className="num text-[11px]"><Delta v={cur.end - base.end} /></div></div>
         </div>
         <div className="mt-1.5 text-[11px] text-faint text-center">{editing ? `Tu modifies « ${editing.name} »` : 'Rien ne change dans ton vrai budget tant que tu n\'appliques pas.'}</div>
       </div>
@@ -397,7 +397,7 @@ function ScenarioCard({ name, color, st, base, isBase, visible = true, onToggle,
       <div className="grid grid-cols-3 gap-2 text-center">
         <div className="rounded-xl bg-card2 py-2"><div className="text-[11px] text-muted">Épargne/mois</div><div className="num font-bold">{eur(st.saved, 0)}</div>{!isBase && <div className="num text-[11px]"><Delta v={st.saved - base.saved} /></div>}</div>
         <div className="rounded-xl bg-card2 py-2"><div className="text-[11px] text-muted">10 000 €</div><div className="font-bold text-[14px] leading-6">{st.reach10k === 'atteint' ? 'Atteint' : st.reach10k ? monthShort(st.reach10k) : 'Jamais'}</div>{!isBase && <div className="num text-[11px]">{d10 ? <Delta v={d10} fmt={(x) => `${x} mois`} good="down" /> : <span className="text-faint">=</span>}</div>}</div>
-        <div className="rounded-xl bg-card2 py-2"><div className="text-[11px] text-muted">Fin 2027</div><div className="num font-bold">{eur(st.end, 0)}</div>{!isBase && <div className="num text-[11px]"><Delta v={st.end - base.end} /></div>}</div>
+        <div className="rounded-xl bg-card2 py-2"><div className="text-[11px] text-muted">{horizonLabel()}</div><div className="num font-bold">{eur(st.end, 0)}</div>{!isBase && <div className="num text-[11px]"><Delta v={st.end - base.end} /></div>}</div>
       </div>
       {!isBase && (confirming ? (
         <div className="mt-3 grid grid-cols-2 gap-2">

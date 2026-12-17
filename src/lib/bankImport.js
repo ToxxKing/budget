@@ -1,0 +1,330 @@
+/**
+ * Import d'un relevé bancaire téléchargé depuis l'espace client de la banque (CSV ou OFX).
+ * Tout se passe sur l'appareil : le fichier n'est envoyé nulle part.
+ *
+ *  - parseStatement(text)        → opérations { id, date 'YYYY-MM-DD', amount (> 0), credit, label }
+ *  - suggest(state, tx, now)     → cible proposée : { target, why }
+ *  - applyImport(state, rows)    → nouvel état (dépenses, échéances cochées, règles apprises)
+ *
+ * Cibles possibles : 'ignore', 'autre' (hors budget), ou l'id d'une ligne du budget.
+ *  - enveloppe (vie, shopping)              → une dépense dans l'enveloppe
+ *  - charge fixe, dette, épargne, revenu    → la ligne est cochée « payée » / « reçue » au montant réel
+ */
+import { isEnvelope, itemApplies, paidKey } from './engine';
+import { uid } from './format';
+
+/* ---------- Lecture du fichier ---------- */
+
+/** Les banques françaises exportent souvent en Windows-1252 : on essaie l'UTF-8 strict, sinon on retombe dessus. */
+export function decodeBytes(buf) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch (e) {
+    return new TextDecoder('windows-1252').decode(buf);
+  }
+}
+
+/** "−1 234,56 €", "1.234,56", "-12.50", "(12,50)" → nombre signé. NaN si illisible. */
+export function parseMoney(raw) {
+  let s = String(raw ?? '').trim();
+  if (!s) return NaN;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+  s = s.replace(/[€\s\u00a0\u202f]|EUR/gi, '').replace(/[\u2212\u2013]/g, '-');
+  if (s.endsWith('-')) { neg = true; s = s.slice(0, -1); }
+  if (s.startsWith('+')) s = s.slice(1);
+  if (s.startsWith('-')) { neg = !neg; s = s.slice(1); }
+  const lastComma = s.lastIndexOf(',');
+  const lastDot = s.lastIndexOf('.');
+  if (lastComma > lastDot) s = s.replace(/\./g, '').replace(',', '.');
+  else if (lastDot > lastComma && lastComma >= 0) s = s.replace(/,/g, '');
+  if (!/^\d+(\.\d+)?$/.test(s)) return NaN;
+  const v = Math.round(parseFloat(s) * 100) / 100;
+  return neg ? -v : v;
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+
+/** "31/12/2026", "31-12-26", "2026-12-31", "20261231" → "2026-12-31". null si ce n'est pas une date. */
+export function parseDate(raw) {
+  const s = String(raw ?? '').trim();
+  let m = s.match(/^(\d{4})-?(\d{2})-?(\d{2})/);
+  if (m) return valid(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
+  if (m) {
+    let y = +m[3];
+    if (y < 100) y += 2000;
+    return valid(y, +m[2], +m[1]);
+  }
+  return null;
+}
+function valid(y, mo, d) {
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1990 || y > 2100) return null;
+  return `${y}-${pad(mo)}-${pad(d)}`;
+}
+
+/** Découpe une ligne CSV en respectant les guillemets. */
+function splitCSVLine(line, sep) {
+  const out = [];
+  let cur = '';
+  let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') q = false;
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === sep) { out.push(cur.trim()); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Libellé simplifié : minuscules sans accents, ponctuation remplacée par des espaces (« & » gardé pour H&M). */
+const clean = (s) => norm(s).replace(/[^a-z0-9& ]/g, ' ').replace(/\s+/g, ' ').trim();
+
+function findCol(header, patterns, exclude = []) {
+  for (const p of patterns) {
+    const i = header.findIndex((h, j) => !exclude.includes(j) && p.test(h));
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+export function parseCSV(text) {
+  const lines = text.replace(/^\ufeff/, '').split(/\r?\n/).filter((l) => l.trim());
+  if (!lines.length) return [];
+  const sample = lines.slice(0, 30).join('\n');
+  const sep = [';', '\t', ','].map((c) => [c, sample.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = lines.map((l) => splitCSVLine(l, sep));
+
+  // Ligne d'en-tête : la première qui contient « date » et (« montant » ou « débit » ou « crédit »).
+  const hi = rows.findIndex((r) => { const n = r.map(norm); return n.some((h) => /date/.test(h)) && n.some((h) => /montant|amount|debit|credit/.test(h)); });
+  let cDate, cLabel, cAmount, cDebit, cCredit, cLabel2 = -1;
+  let body;
+  if (hi >= 0) {
+    const h = rows[hi].map(norm);
+    cDate = findCol(h, [/date (d')?op/, /^date$/, /date/]);
+    cAmount = findCol(h, [/montant|amount|somme/]);
+    cDebit = findCol(h, [/debit/]);
+    cCredit = findCol(h, [/credit/]);
+    cLabel = findCol(h, [/libelle|description|intitule|wording|label|beneficiaire|tiers/]);
+    if (cLabel >= 0) cLabel2 = findCol(h, [/libelle|detail|memo|complement|information|nature|type/], [cLabel, cDate, cAmount, cDebit, cCredit]);
+    body = rows.slice(hi + 1);
+  } else {
+    // Sans en-tête : 1re colonne qui ressemble à une date, dernière colonne numérique, plus longue colonne de texte.
+    body = rows;
+    const first = rows.find((r) => r.some((c) => parseDate(c)));
+    if (!first) return [];
+    cDate = first.findIndex((c) => parseDate(c));
+    const nums = first.map((c, i) => (i !== cDate && !Number.isNaN(parseMoney(c)) ? i : -1)).filter((i) => i >= 0);
+    cAmount = nums.at(-1) ?? -1;
+    cDebit = -1; cCredit = -1;
+    cLabel = first.reduce((best, c, i) => (i !== cDate && i !== cAmount && c.length > (first[best]?.length ?? -1) ? i : best), -1);
+  }
+  if (cDate < 0 || (cAmount < 0 && cDebit < 0 && cCredit < 0)) return [];
+
+  const out = [];
+  for (const r of body) {
+    const date = parseDate(r[cDate]);
+    if (!date) continue;
+    let v;
+    if (cAmount >= 0 && !Number.isNaN(parseMoney(r[cAmount]))) v = parseMoney(r[cAmount]);
+    else {
+      const d = cDebit >= 0 ? parseMoney(r[cDebit]) : NaN;
+      const c = cCredit >= 0 ? parseMoney(r[cCredit]) : NaN;
+      if (!Number.isNaN(d) && d !== 0) v = -Math.abs(d);
+      else if (!Number.isNaN(c) && c !== 0) v = Math.abs(c);
+    }
+    if (v == null || Number.isNaN(v) || v === 0) continue;
+    const label = [r[cLabel], cLabel2 >= 0 ? r[cLabel2] : ''].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim() || 'Opération';
+    out.push({ date, value: v, label });
+  }
+  return out;
+}
+
+export function parseOFX(text) {
+  const out = [];
+  const blocks = text.split(/<STMTTRN>/i).slice(1);
+  const tag = (b, t) => { const m = b.match(new RegExp(`<${t}>([^<\\r\\n]*)`, 'i')); return m ? m[1].trim() : ''; };
+  for (const b of blocks) {
+    const date = parseDate(tag(b, 'DTPOSTED').slice(0, 8));
+    const v = parseMoney(tag(b, 'TRNAMT'));
+    if (!date || Number.isNaN(v) || v === 0) continue;
+    const name = tag(b, 'NAME');
+    const memo = tag(b, 'MEMO');
+    const label = [name, memo && memo !== name ? memo : ''].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim() || 'Opération';
+    out.push({ date, value: v, label, fitid: tag(b, 'FITID') });
+  }
+  return out;
+}
+
+/** Identifiant stable d'une opération, pour ne jamais l'importer deux fois. */
+function hash(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+/** Lit un relevé CSV ou OFX/QFX et renvoie les opérations, les plus anciennes d'abord. */
+export function parseStatement(text) {
+  const isOFX = /<OFX>|<STMTTRN>/i.test(text);
+  const raw = isOFX ? parseOFX(text) : parseCSV(text);
+  const seen = new Map();
+  return raw
+    .map((t) => {
+      const base = `${t.date}|${t.value}|${norm(t.label)}`;
+      const n = (seen.get(base) || 0) + 1; // deux cafés identiques le même jour restent deux opérations
+      seen.set(base, n);
+      return {
+        id: t.fitid ? `ofx:${t.fitid}` : `csv:${hash(base)}:${n}`,
+        date: t.date,
+        amount: Math.abs(t.value),
+        credit: t.value > 0,
+        label: t.label,
+      };
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Libellé lisible pour la note de la dépense : « CB CARREFOUR CITY 02/12 » → « Carrefour City ». */
+export function prettyLabel(label) {
+  const s = String(label ?? '')
+    .replace(/^\s*(paiement par carte|paiement cb|carte|cb|prlv sepa|prlv|prelevement|vir sepa|vir inst|vir|virement( sepa)?( recu| emis)?)\b\s*/i, '')
+    .replace(/\b\d{2}[/.]\d{2}([/.]\d{2,4})?\b/g, ' ')
+    .replace(/\b(x\d{3,}|\d{5,})\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return String(label ?? '').trim();
+  return s.toLowerCase().replace(/(^|[\s&'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).slice(0, 60);
+}
+
+/* ---------- Catégorisation ---------- */
+
+// Préfixes que les banques ajoutent devant le nom du commerçant.
+const NOISE = /\b(paiement|carte|cb|par|prlv|prelevement|sepa|vir|virement|inst|instantane|recu|emis|de|du|des|la|le|les|retrait|dab|achat|facture|fact|ref|mandat|ech|echeance|x\d+|\d+)\b/g;
+
+/** Mot-clé d'une opération : les deux premiers mots utiles du libellé, ex. « carrefour city ». */
+export function keywordOf(label) {
+  const words = clean(norm(label).replace(/\d{2}[/.]\d{2}([/.]\d{2,4})?/g, ' '))
+    .replace(NOISE, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2);
+  return words.slice(0, 2).join(' ');
+}
+
+const BUILTIN = [
+  { kind: 'courses', words: ['carrefour', 'lidl', 'auchan', 'leclerc', 'intermarche', 'monoprix', 'franprix', 'casino', 'picard', 'aldi', 'super u', 'hyper u', 'biocoop', 'g20', 'naturalia', 'netto', 'grand frais', 'leader price', 'match', 'cora'] },
+  { kind: 'sorties', words: ['restaurant', 'resto', 'mcdo', 'mcdonald', 'burger king', 'kfc', 'uber eats', 'ubereats', 'deliveroo', 'just eat', 'starbucks', 'brasserie', 'sushi', 'pizza', 'boulangerie', 'bar ', 'cafe', 'kebab', 'o tacos', 'cinema', 'pathe', 'gaumont', 'fnac spectacles', 'ticketmaster'] },
+  { kind: 'shopping', words: ['zara', 'h&m', 'h & m', 'uniqlo', 'primark', 'decathlon', 'amazon', 'zalando', 'shein', 'kiabi', 'nike', 'adidas', 'fnac', 'sephora', 'jd sports', 'courir', 'celio', 'jules', 'bershka', 'pull&bear', 'vinted'] },
+];
+
+function builtinEnvelope(state, label) {
+  const l = ` ${norm(label)} `;
+  const envs = state.items.filter(isEnvelope);
+  for (const g of BUILTIN) {
+    if (!g.words.some((w) => l.includes(w))) continue;
+    if (g.kind === 'shopping') return envs.find((e) => e.cat === 'shopping');
+    const vie = envs.filter((e) => e.cat === 'vie');
+    const byName = vie.find((e) => norm(e.name).includes(g.kind === 'courses' ? 'course' : 'sortie'));
+    return byName || vie[0];
+  }
+  return null;
+}
+
+/** Mots significatifs du nom d'une ligne du budget (« Bouygues Telecom » → bouygues, telecom). */
+const STOP = new Set(['participation', 'remboursement', 'regularisation', 'retard', 'virement', 'abonnement', 'illimite', 'tranche', 'site', 'internet', 'courses', 'repas', 'exterieurs', 'sorties', 'restaurants', 'shopping', 'vetements', 'epargne']);
+const nameWords = (name) => clean(name).split(' ').filter((w) => w.length >= 3 && !STOP.has(w));
+
+/** Lignes du budget qui peuvent recevoir une opération de ce mois-ci, selon son sens. */
+export function targetsFor(state, tx) {
+  const key = tx.date.slice(0, 7);
+  if (tx.credit) return state.items.filter((i) => i.cat === 'revenu' && itemApplies(i, key));
+  return state.items.filter((i) => i.cat !== 'revenu' && (isEnvelope(i) || itemApplies(i, key)));
+}
+
+/**
+ * Cible proposée pour une opération :
+ *  1. une règle apprise lors d'un import précédent,
+ *  2. le nom d'une ligne du budget présent dans le libellé (« PRLV CANAL+ » → Canal+),
+ *  3. une enseigne connue (Carrefour → Courses, Deliveroo → Sorties, Zara → Shopping),
+ *  4. sinon : dépense hors budget, ou crédit ignoré.
+ */
+export function suggest(state, tx) {
+  const key = tx.date.slice(0, 7);
+  if (state.months?.[key]) return { target: 'ignore', why: 'closed' };
+  const targets = targetsFor(state, tx);
+  const ids = new Set(targets.map((t) => t.id));
+  const l = ` ${clean(tx.label)} `;
+
+  // Règle apprise : tous les mots du mot-clé sont dans le libellé. La plus précise (la plus longue) gagne.
+  const rules = state.importRules || {};
+  const rule = Object.keys(rules)
+    .filter((k) => k && k.split(' ').every((w) => l.includes(` ${w} `)))
+    .sort((a, b) => b.length - a.length)[0];
+  if (rule) {
+    const t = rules[rule];
+    if (t === 'ignore' || t === 'autre' || ids.has(t)) return { target: t, why: 'rule' };
+  }
+
+  const scored = targets
+    .map((it) => {
+      const w = nameWords(it.name);
+      const hit = w.findIndex((x) => l.includes(` ${x} `));
+      if (hit < 0) return null;
+      const notPaid = !state.paid?.[paidKey(key, it.id)];
+      return { it, score: (hit === 0 ? 4 : 2) + (it.rec === 'mensuel' ? 1 : 0) + (notPaid ? 1 : 0) + (Math.abs(it.amount - tx.amount) < 0.01 ? 3 : 0) };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.score - a.score);
+  if (scored.length) return { target: scored[0].it.id, why: 'name' };
+
+  if (!tx.credit) {
+    const env = builtinEnvelope(state, tx.label);
+    if (env) return { target: env.id, why: 'shop' };
+    return { target: 'autre', why: 'default' };
+  }
+  return { target: 'ignore', why: 'default' };
+}
+
+/** Opérations déjà importées (dépenses, échéances cochées ou ignorées) : on ne les repropose pas. */
+export function importedIds(state) {
+  const s = new Set(state.imported || []);
+  for (const e of state.expenses) if (e.bankId) s.add(e.bankId);
+  for (const p of Object.values(state.paid || {})) if (p?.bankId) s.add(p.bankId);
+  return s;
+}
+
+/**
+ * Applique l'import. rows = [{ tx, target, suggested }].
+ * Quand la cible choisie diffère de la proposition, on retient la règle « mot-clé → cible » pour la prochaine fois.
+ */
+export function applyImport(state, rows) {
+  const expenses = [...state.expenses];
+  const paid = { ...state.paid };
+  const imported = new Set(state.imported || []);
+  const importRules = { ...(state.importRules || {}) };
+  const items = new Map(state.items.map((i) => [i.id, i]));
+  let count = 0;
+  for (const { tx, target, suggested } of rows) {
+    imported.add(tx.id);
+    const kw = keywordOf(tx.label);
+    if (kw && target !== suggested) importRules[kw] = target;
+    if (target === 'ignore' || state.months?.[tx.date.slice(0, 7)]) continue;
+    const it = items.get(target);
+    if (target === 'autre' || isEnvelope(it)) {
+      expenses.push({ id: uid(), itemId: it ? it.id : null, amount: tx.amount, note: prettyLabel(tx.label), date: tx.date, bankId: tx.id });
+      count++;
+    } else if (it) {
+      const k = paidKey(tx.date.slice(0, 7), it.id);
+      const prev = paid[k];
+      // Deux prélèvements pour la même ligne le même mois : on additionne.
+      paid[k] = { at: `${tx.date}T12:00:00.000Z`, amount: Math.round(((prev?.bankId ? prev.amount : 0) + tx.amount) * 100) / 100, bankId: tx.id };
+      count++;
+    }
+  }
+  return { state: { ...state, expenses, paid, imported: [...imported].slice(-5000), importRules }, count };
+}

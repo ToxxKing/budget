@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { defaultState, migrate } from './defaults';
 import { loadState, saveState, requestPersistence } from './storage';
 import { backupFilename, shareOrDownload, toJSON } from './backup';
+import { uid } from './format';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -50,11 +51,16 @@ export function StoreProvider({ children }) {
     return () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', flush); };
   }, [flush]);
 
+  // Chaque modification reçoit un numéro de révision : « Annuler » vérifie qu'aucune autre modification n'a eu lieu entre-temps.
+  const stamp = (next) => ({ ...next, meta: { ...next.meta, updatedAt: new Date().toISOString(), rev: uid() } });
+  const stateRef = useRef(null);
+  stateRef.current = state;
+  const undoRef = useRef(null); // { rev, before } de la dernière modification annulable
+
   const update = useCallback((fn) => {
-    setState((s) => {
-      const next = fn(s);
-      return { ...next, meta: { ...next.meta, updatedAt: new Date().toISOString() } };
-    });
+    undoRef.current = null; // une nouvelle modification rend l'ancien « Annuler » caduc
+    setState((s) => stamp(fn(s)));
+    setToast((t) => (t?.action?.undo ? null : t));
   }, []);
 
   // Pour les réglages internes (bannières) : ne compte pas comme une modification à sauvegarder.
@@ -68,12 +74,31 @@ export function StoreProvider({ children }) {
   }, []);
   const dismissToast = useCallback(() => { clearTimeout(toastTimer.current); setToast(null); }, []);
 
-  /** Modification réversible : garde l'état d'avant et propose « Annuler » dans le toast. */
+  /**
+   * Modification réversible : garde l'état d'avant et propose « Annuler » dans le toast.
+   * « Annuler » ne remet l'état d'avant que si rien n'a changé depuis : sinon on perdrait les saisies faites entre-temps.
+   */
   const updateUndoable = useCallback((fn, msg, kind = 'info') => {
-    let before = null;
-    setState((s) => { before = s; const next = fn(s); return { ...next, meta: { ...next.meta, updatedAt: new Date().toISOString() } }; });
-    notify(msg, kind, { label: 'Annuler', run: () => { if (before) setState(before); dismissToast(); } });
-  }, [notify, dismissToast]);
+    const before = stateRef.current;
+    const next = stamp(fn(before));
+    undoRef.current = { rev: next.meta.rev, before };
+    setState(next);
+    const rev = next.meta.rev;
+    notify(msg, kind, {
+      label: 'Annuler',
+      undo: true,
+      run: () => {
+        const u = undoRef.current;
+        if (u && u.rev === rev && stateRef.current?.meta?.rev === rev) {
+          undoRef.current = null;
+          setState((s) => ({ ...u.before, meta: { ...s.meta, updatedAt: new Date().toISOString(), rev: uid() } }));
+          notify('Annulé');
+        } else {
+          notify("Impossible d'annuler : d'autres changements ont eu lieu depuis");
+        }
+      },
+    });
+  }, [notify]);
 
   const [tab, setTab] = useState('home');
   const go = useCallback((t) => { setTab(t); window.scrollTo({ top: 0 }); }, []);

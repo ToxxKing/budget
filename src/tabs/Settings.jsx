@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { CloudUpload, Upload, FileText, RotateCcw, ShieldCheck, Smartphone, AlertTriangle, HardDrive } from 'lucide-react';
+import { CloudUpload, Upload, FileText, Landmark, RotateCcw, ShieldCheck, Smartphone, AlertTriangle, HardDrive, SlidersHorizontal, PiggyBank, PieChart, FlaskConical, Wand2 } from 'lucide-react';
 import { useApp } from '../lib/store';
-import { defaultState } from '../lib/defaults';
+import { defaultState, realItems, realSettings, LIVRET_A_RATE, LIVRET_A_UNTIL, REGULATED_KINDS } from '../lib/defaults';
 import { eur, parseAmount, toInput } from '../lib/format';
-import { addMonths, monthLabel, monthRange } from '../lib/dates';
+import { addMonths, monthLabel, monthRange, todayKey } from '../lib/dates';
 import { backupFilename, parseBackup, shareOrDownload, toCSV } from '../lib/backup';
 import { isIOS, isStandalone, requestPersistence, storageInfo } from '../lib/storage';
 import { DangerBtn, Field, GhostBtn, PageTitle, PrimaryBtn, Sheet } from '../components/ui';
@@ -24,7 +24,7 @@ function Row({ icon: I, label, sub, onClick, danger }) {
 }
 
 export default function Settings() {
-  const { state, update, notify, backupNow, replaceState, saveMode, go } = useApp();
+  const { state, update, updateUndoable, notify, backupNow, replaceState, saveMode, go, openSheet } = useApp();
   const [info, setInfo] = useState(null);
   const [panel, setPanel] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -35,6 +35,16 @@ export default function Settings() {
   useEffect(() => { storageInfo().then(setInfo); }, []);
 
   const setSetting = (k, v) => update((s) => ({ ...s, settings: { ...s.settings, [k]: v } }));
+  /** Nouveau taux du Livret A / LDDS : enregistré et appliqué aux comptes de ce type. */
+  const setLivretRate = (rate) => {
+    const n = state.accounts.filter((a) => REGULATED_KINDS.includes(a.kind)).length;
+    update((s) => ({
+      ...s,
+      settings: { ...s.settings, livretRate: rate },
+      accounts: s.accounts.map((a) => (REGULATED_KINDS.includes(a.kind) ? { ...a, rate } : a)),
+    }));
+    notify(n ? `Taux mis à jour sur ${n} compte${n > 1 ? 's' : ''}` : 'Taux mis à jour', 'good');
+  };
   const askPersist = async () => { const ok = await requestPersistence(); setInfo(await storageInfo()); notify(ok ? 'Stockage protégé' : 'iOS décide seul : installe l’appli pour le protéger'); };
 
   const exportCSV = async () => {
@@ -54,12 +64,24 @@ export default function Settings() {
   };
 
   const startMonths = monthRange(addMonths(state.settings.startMonth, -6), 13);
+  // Fins de période possibles : janvier et juillet, sur les deux prochaines années (et la valeur actuelle).
+  const livretMonths = [...new Set([state.settings.livretRateUntil ?? LIVRET_A_UNTIL, ...monthRange(todayKey(), 25).filter((m) => m.endsWith('-01') || m.endsWith('-07'))])].sort();
 
   return (
     <div>
-      <PageTitle eyebrow="Sauvegarde & sécurité" title="Réglages" right={
-        <button onClick={() => go('home')} className="press h-11 px-4 rounded-full bg-card border border-line text-[15px] font-semibold text-accent">Terminé</button>
-      } />
+      <PageTitle eyebrow="Outils & réglages" title="Moi" />
+
+      {/* Outils */}
+      <section className="card divide-y divide-line overflow-hidden mb-2">
+        <Row icon={SlidersHorizontal} label="Mon budget détaillé" sub="Salaire, charges, dettes, virement épargne" onClick={() => go('budget')} />
+        <Row icon={PieChart} label="Analyses" sub="Où part ton argent, mois par mois" onClick={() => go('analyses')} />
+        <Row icon={PiggyBank} label="Épargne" sub="Comptes, objectifs et projection" onClick={() => go('savings')} />
+        <Row icon={FlaskConical} label="Comparer des scénarios" sub="Et si je gagnais plus, ou dépensais moins ?" onClick={() => go('simulate')} />
+        <Row icon={Wand2} label="Recharger mes chiffres de décembre 2026" sub="Paies, charges, dettes et scooter de ton plan (annulable)" onClick={() => {
+          updateUndoable((s) => ({ ...s, items: realItems(), settings: { ...s.settings, ...realSettings() } }), 'Chiffres de décembre 2026 rechargés');
+        }} />
+      </section>
+      <p className="mb-5 px-1 text-[12px] text-faint">Tes dépenses saisies sont gardées. Seules les lignes du budget et les paies prévues sont remplacées.</p>
 
       {/* État du stockage */}
       <section className="card p-4 mb-5 space-y-3">
@@ -88,6 +110,13 @@ export default function Settings() {
         {info?.usage != null && <div className="text-[12px] text-faint num">Espace utilisé : {(info.usage / 1024).toFixed(0)} Ko</div>}
       </section>
 
+      {/* Banque */}
+      <div className="label mb-2 px-1">Banque</div>
+      <section className="card divide-y divide-line overflow-hidden mb-2">
+        <Row icon={Landmark} label="Importer un relevé bancaire" sub={`Fichier CSV ou OFX de ta banque${Object.keys(state.importRules || {}).length ? ` · ${Object.keys(state.importRules).length} règle${Object.keys(state.importRules).length > 1 ? 's' : ''} apprise${Object.keys(state.importRules).length > 1 ? 's' : ''}` : ''}`} onClick={() => openSheet('bank')} />
+      </section>
+      <p className="mb-5 px-1 text-[12px] text-faint">Tes dépenses sont rangées automatiquement dans tes enveloppes, et tes prélèvements cochent les charges fixes. Rien n'est envoyé à un serveur.</p>
+
       {/* Sauvegarde */}
       <div className="label mb-2 px-1">Sauvegarde</div>
       <section className="card divide-y divide-line overflow-hidden mb-2">
@@ -104,9 +133,20 @@ export default function Settings() {
         <Field label="Prénom (pour le bonjour de l'accueil)">
           <input id="set-name" key={`name-${state.settings.firstName}`} defaultValue={state.settings.firstName || ''} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (state.settings.firstName || '')) setSetting('firstName', v); }} className="input w-full" autoComplete="given-name" />
         </Field>
-        <Field label="Salaire net mensuel (€)">
+        <Field label="Paie du premier mois (€)" hint="Les paies suivantes se règlent dans ton budget détaillé.">
           <input id="set-salary" key={`sal-${state.settings.salary}`} inputMode="decimal" defaultValue={toInput(state.settings.salary)} onBlur={(e) => { const v = parseAmount(e.target.value); if (v !== state.settings.salary) { setSetting('salary', v); notify('Salaire mis à jour'); } }} className="input num w-full" />
         </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Taux Livret A / LDDS (%)">
+            <input id="set-livret" key={`livret-${state.settings.livretRate}`} inputMode="decimal" defaultValue={toInput(state.settings.livretRate ?? LIVRET_A_RATE)} onBlur={(e) => { const v = parseAmount(e.target.value); if (v !== (state.settings.livretRate ?? LIVRET_A_RATE)) setLivretRate(v); }} className="input num w-full" />
+          </Field>
+          <Field label="Valable jusqu'à">
+            <select id="set-livret-until" value={state.settings.livretRateUntil ?? LIVRET_A_UNTIL} onChange={(e) => setSetting('livretRateUntil', e.target.value)} className="input w-full">
+              {livretMonths.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+            </select>
+          </Field>
+        </div>
+        <p className="-mt-1 mb-3 text-[12px] text-faint">Le taux change en général au 1er février et au 1er août. Le modifier ici met à jour tes comptes Livret A et LDDS.</p>
         <Field label="Premier mois suivi" hint="Les soldes des comptes sont ceux du début de ce mois.">
           <select id="set-month" value={state.settings.startMonth} disabled={Object.keys(state.months).length > 0} onChange={(e) => setSetting('startMonth', e.target.value)} className="input w-full disabled:opacity-50">
             {startMonths.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
@@ -122,7 +162,7 @@ export default function Settings() {
       <section className="card overflow-hidden mb-5">
         <Row icon={RotateCcw} label="Réinitialiser" sub="Revenir aux données de départ" danger onClick={() => setPanel('reset')} />
       </section>
-      <p className="px-1 text-[12px] text-faint">Budget · version 3.0 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
+      <p className="px-1 text-[12px] text-faint">Budget · version 4.0 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
 
       <Sheet open={panel === 'import'} onClose={() => setPanel(null)} title="Restaurer">
         {err ? (

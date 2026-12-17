@@ -13,15 +13,16 @@ import { addMonths, daysInMonth, monthDiff, monthKeyOf, todayKey, daysBetween } 
 import { round2 } from './format';
 
 const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
-const emptyCats = () => ({ fixe: 0, vie: 0, shopping: 0, dette: 0, autre: 0 });
+const emptyCats = () => ({ fixe: 0, vie: 0, shopping: 0, dette: 0, projet: 0, autre: 0 });
 
 export const isEnvelope = (it) => it?.cat === 'vie' || it?.cat === 'shopping';
 export const isSavings = (it) => it?.cat === 'epargne';
 /** Une ligne mensuelle peut avoir un mois de début (from) et de fin (until), inclus. */
+/** Une ligne « maybe » (à vérifier, bonus incertain) est affichée mais jamais comptée. */
 export const itemApplies = (it, key, includePonctuel = true) =>
-  it.rec === 'mensuel'
+  !it.maybe && it.rec === 'mensuel'
     ? (!it.from || key >= it.from) && (!it.until || key <= it.until)
-    : includePonctuel && it.rec === 'ponctuel' && it.month === key;
+    : !it.maybe && includePonctuel && it.rec === 'ponctuel' && it.month === key;
 
 /** Salaire du mois : salaire de base, remplacé par le dernier changement dont la date est passée. */
 export function salaryAt(state, key) {
@@ -322,10 +323,12 @@ export function applyScenario(state, sc) {
   return { ...state, items, settings, withdrawals: [...(state.withdrawals || []), ...(sc.withdrawals || [])] };
 }
 
-export const HORIZON = '2027-12';
+/** Horizon des projections : décembre de l'année prochaine. Il avance tout seul avec la date du jour. */
+export const horizonKey = (now = new Date()) => `${now.getFullYear() + 1}-12`;
+export const horizonLabel = (now = new Date()) => `Fin ${now.getFullYear() + 1}`;
 
 /** Chiffres clés d'un scénario (ou du budget réel si sc est nul). */
-export function scenarioStats(state, sc, horizon = HORIZON) {
+export function scenarioStats(state, sc, horizon = horizonKey()) {
   const s2 = applyScenario(state, sc);
   const open = firstOpenMonth(s2);
   const froms = [addMonths(open, 1), sc?.salaryFrom, ...(sc?.extra || []).map((x) => x.from)].filter(Boolean);
@@ -360,13 +363,14 @@ export function purchaseScenario(state, { price, mode, n = 3, name = 'Achat' }, 
 }
 
 export function simulatePurchase(state, { price, mode, n = 3, name }, now = new Date()) {
+  const horizon = horizonKey(now);
   const key = todayKey(now) < firstOpenMonth(state) ? firstOpenMonth(state) : todayKey(now);
   const sc = purchaseScenario(state, { price, mode, n, name }, now);
   const after = applyScenario(state, sc);
   const fcB = forecastMonth(state, key);
   const fcA = forecastMonth(after, key);
   const capNow = currentCapital(state);
-  const months = Math.max(2, monthDiff(state.settings.startMonth, HORIZON) + 1);
+  const months = Math.max(2, monthDiff(state.settings.startMonth, horizon) + 1);
   const endB = project(state, months).at(-1).capital;
   const endA = project(after, months).at(-1).capital;
   const delayOf = (v) => {
@@ -396,4 +400,99 @@ export function simulatePurchase(state, { price, mode, n = 3, name }, now = new 
     capitalNow: capNow, capitalAfter: mode === 'savings' ? capNow - price : capNow,
     endBefore: endB, endAfter: endA, paliers, next,
   };
+}
+
+
+/* ---------- Trésorerie : « combien je peux dépenser sans toucher à mes projets ? » ---------- */
+export const isProject = (it) => it?.cat === 'projet';
+
+/** Mois de référence : le mois en cours, ou le premier mois encore ouvert s'il est plus tard. */
+export function currentKey(state, now = new Date()) {
+  const open = firstOpenMonth(state);
+  const t = todayKey(now);
+  return t < open ? open : t;
+}
+
+/**
+ * Argent gardé chaque mois de cur à until (inclus), cumulé.
+ * Mois en cours : prévu corrigé par le réel (forecastMonth). Mois suivants : prévu.
+ * extra = { [mois]: montant } dépenses hypothétiques en plus.
+ */
+export function cashPlan(state, cur, until, extra = {}, { free = false } = {}) {
+  const out = [];
+  let cum = 0;
+  for (let k = cur, guard = 0; k <= until && guard < 120; k = addMonths(k, 1), guard++) {
+    const m = k === cur ? forecastMonth(state, k) : planMonth(state, k);
+    const saved = (free ? m.free : m.saved) - (extra[k] || 0);
+    cum += saved;
+    out.push({ key: k, saved: round2(saved), cum: round2(cum) });
+  }
+  return out;
+}
+
+const lastProjectMonth = (state, cur) => state.items
+  .filter((it) => isProject(it) && !it.maybe && it.rec === 'ponctuel' && it.month >= cur)
+  .reduce((m, it) => (m == null || it.month > m ? it.month : m), null);
+
+/** Prochain jour de paie (settings.payDay, 10 par défaut) strictement après aujourd'hui. */
+export function nextPayday(state, now = new Date()) {
+  const pd = state.settings.payDay || 10;
+  const d = new Date(now.getFullYear(), now.getMonth(), Math.min(pd, daysInMonth(monthKeyOf(now))));
+  if (d <= new Date(now.getFullYear(), now.getMonth(), now.getDate())) {
+    const nk = addMonths(monthKeyOf(now), 1);
+    const [y, m] = nk.split('-').map(Number);
+    return new Date(y, m - 1, Math.min(pd, daysInMonth(nk)));
+  }
+  return d;
+}
+
+/**
+ * Ce que tu peux dépenser sans mettre en danger tes projets prévus.
+ * S'il reste des projets à payer : le point le plus bas de ta trésorerie cumulée d'ici au dernier projet.
+ * Sinon : le reste libre du mois (après le virement épargne).
+ */
+export function spendable(state, now = new Date(), extra = {}) {
+  const cur = currentKey(state, now);
+  const last = lastProjectMonth(state, cur);
+  const pay = nextPayday(state, now);
+  const days = Math.max(1, daysBetween(now, pay));
+  // Sans projet à protéger, on garde l'habitude d'épargne : on raisonne sur le reste libre.
+  const until = [cur, last, ...Object.keys(extra)].filter(Boolean).sort().at(-1);
+  const plan = cashPlan(state, cur, until, extra, { free: !last });
+  const low = plan.reduce((a, x) => (x.cum < a.cum ? x : a), plan[0]);
+  const amount = round2(low.cum);
+  return { amount, perDay: Math.max(0, Math.floor(amount / days)), payday: pay, days, low, protects: !!last };
+}
+
+/** Projets (lignes « projet ») avec ce qui sera déjà de côté avant leur mois, et s'ils passent. */
+export function projectsView(state, now = new Date()) {
+  const cur = currentKey(state, now);
+  const list = state.items.filter((it) => isProject(it) && it.rec === 'ponctuel' && it.month >= cur).sort((a, b) => a.month.localeCompare(b.month));
+  const last = list.filter((p) => !p.maybe).reduce((m, p) => (p.month > m ? p.month : m), cur);
+  const plan = cashPlan(state, cur, last);
+  const cumAt = (k) => plan.find((x) => x.key === k)?.cum ?? 0;
+  let usedBefore = 0; // projets déjà « servis » avant celui-ci, pour ne pas compter deux fois le même argent
+  return list.map((p) => {
+    const before = p.month === cur ? cumAt(cur) + p.amount : cumAt(addMonths(p.month, -1));
+    const funded = p.maybe ? 0 : Math.max(0, Math.min(p.amount, round2(before - usedBefore)));
+    const minUntil = plan.filter((x) => x.key <= p.month).reduce((a, x) => Math.min(a, x.cum), Infinity);
+    const ok = p.maybe ? null : minUntil >= 0;
+    if (!p.maybe && p.month === cur) usedBefore += p.amount;
+    return { item: p, funded: round2(funded), pct: p.amount > 0 ? funded / p.amount : 1, ok, missing: ok === false ? round2(-minUntil) : 0, before: round2(before) };
+  });
+}
+
+/**
+ * « Je peux me l'acheter ? » version trésorerie : premier mois (à partir de maintenant) où l'achat
+ * ne fait jamais passer la trésorerie cumulée sous zéro avant le dernier projet.
+ */
+export function whenCanBuy(state, price, now = new Date(), maxMonths = 18) {
+  const cur = currentKey(state, now);
+  const base = spendable(state, now);
+  for (let i = 0; i <= maxMonths; i++) {
+    const k = addMonths(cur, i);
+    const s = spendable(state, now, { [k]: price });
+    if (s.amount >= 0) return { key: k, now: i === 0, leftAfter: s.amount, before: base.amount, perDayAfter: s.perDay, perDayBefore: base.perDay };
+  }
+  return { key: null, now: false, leftAfter: null, before: base.amount };
 }

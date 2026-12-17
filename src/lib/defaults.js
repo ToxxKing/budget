@@ -3,53 +3,73 @@ import { standardMonth } from './engine';
 
 export const SCHEMA_VERSION = 4;
 
-/** Taux réglementé utilisé par le compte prédéfini « Livret A » (en vigueur du 1er août 2026 au 31 janvier 2027). */
+/**
+ * Taux réglementé par défaut du Livret A et du LDDS (en vigueur du 1er août 2026 au 31 janvier 2027).
+ * Il est modifiable dans les Réglages (settings.livretRate) ; passé le mois settings.livretRateUntil,
+ * l'onglet Épargne rappelle de le mettre à jour. Les taux sont révisés au 1er février et au 1er août.
+ */
 export const LIVRET_A_RATE = 1.7;
+export const LIVRET_A_UNTIL = '2027-01';
+export const REGULATED_KINDS = ['livret-a', 'ldds'];
 
 export const CATS = {
   fixe: { label: 'Charges fixes', short: 'Fixes', color: '#8fa8ff' },
   vie: { label: 'Vie courante', short: 'Vie courante', color: '#3ee0a1' },
   shopping: { label: 'Shopping', short: 'Shopping', color: '#ff7ab8' },
   dette: { label: 'Dettes ponctuelles', short: 'Dettes', color: '#ffc24b' },
+  projet: { label: 'Projets (achats prévus)', short: 'Projets', color: '#ffe14d' },
   epargne: { label: 'Épargne', short: 'Épargne', color: '#c4a1ff' },
   revenu: { label: 'Revenus annexes', short: 'Revenus', color: '#5ee0ff' },
   autre: { label: 'Hors budget', short: 'Hors budget', color: '#ff8a5c' },
 };
-export const CAT_ORDER = ['revenu', 'fixe', 'vie', 'shopping', 'dette', 'epargne'];
-export const SPEND_CATS = ['fixe', 'vie', 'shopping', 'dette', 'autre'];
+export const CAT_ORDER = ['revenu', 'fixe', 'vie', 'shopping', 'dette', 'projet', 'epargne'];
+export const SPEND_CATS = ['fixe', 'vie', 'shopping', 'dette', 'projet', 'autre'];
+
+/**
+ * Chiffres réels de Mohamed (décembre 2026) : mission d'intérim jusqu'au 2 janvier 2027,
+ * paie versée vers le 10 du mois suivant, scooter 125 acheté comptant en janvier.
+ * settings.salary = paie reçue en décembre ; salaryChanges = paies prévues ensuite (montants prudents).
+ */
+export const realItems = () => ([
+  { id: 'maman', name: 'Participation maman', amount: 200, cat: 'fixe', rec: 'mensuel', day: null },
+  { id: 'coiffeur', name: 'Coiffeur', amount: 25, cat: 'fixe', rec: 'mensuel', day: null },
+  { id: 'ugc', name: 'UGC Illimité', amount: 20, cat: 'fixe', rec: 'mensuel', day: null },
+  { id: 'canal', name: 'Canal+', amount: 16, cat: 'fixe', rec: 'mensuel', day: null },
+  { id: 'bouygues', name: 'Bouygues Telecom', amount: 10, cat: 'fixe', rec: 'mensuel', from: '2027-01', day: null },
+  { id: 'assurance-scooter', name: 'Assurance scooter', amount: 85, cat: 'fixe', rec: 'mensuel', from: '2027-01', day: null },
+  { id: 'essence', name: 'Essence scooter', amount: 40, cat: 'fixe', rec: 'mensuel', from: '2027-01', day: null },
+  { id: 'perso', name: 'Dépenses perso', amount: 150, cat: 'vie', rec: 'mensuel', from: '2027-01', rollover: 'save' },
+  { id: 'cadeau-salma', name: 'Cadeau Salma', amount: 50, cat: 'shopping', rec: 'ponctuel', month: '2026-12', rollover: 'save' },
+  { id: 'hadrien', name: 'Remboursement Hadrien', amount: 300, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
+  { id: 'nordine', name: 'Remboursement Nordine', amount: 100, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
+  { id: 'klarna', name: 'Klarna', amount: 60, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
+  { id: 'cooltra', name: 'Cooltra', amount: 17, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
+  { id: 'yego', name: 'Yego', amount: 15, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
+  { id: 'scooter', name: 'Scooter 125', amount: 3140, cat: 'projet', rec: 'ponctuel', month: '2027-01', note: 'Scooter 2 700 € · carte grise 140 € · équipement 300 €' },
+  { id: 'formation', name: 'Formation 7 h', amount: 300, cat: 'projet', rec: 'ponctuel', month: '2027-01', maybe: true, note: 'Seulement si elle n\'est pas encore payée' },
+  { id: 'virement-epargne', name: 'Virement épargne', amount: 500, cat: 'epargne', rec: 'mensuel', from: '2026-12', day: 1 },
+  { id: 'site-1', name: 'Site internet — tranche 1', amount: 300, cat: 'revenu', rec: 'ponctuel', month: '2026-12', day: null },
+  { id: 'site-2', name: 'Site internet — tranche 2', amount: 300, cat: 'revenu', rec: 'ponctuel', month: '2027-01', day: null },
+  { id: 'prime-q4', name: 'Prime Q4 (bonus)', amount: 475, cat: 'revenu', rec: 'ponctuel', month: '2027-02', maybe: true, note: 'Pas promise : comptée seulement si elle tombe' },
+]);
+export const realSettings = () => ({
+  salary: 2100, payDay: 10, startMonth: '2026-12',
+  salaryChanges: [{ from: '2027-01', amount: 2380 }, { from: '2027-02', amount: 1140 }],
+});
 
 export const defaultState = () => ({
   version: SCHEMA_VERSION,
-  settings: { salary: 2000, startMonth: '2026-12', remindDays: 7, firstName: 'Mohamed', salaryChanges: [] },
-  accounts: [{ id: 'epargne', name: 'Épargne', kind: 'epargne', balance: 900, rate: 0, share: 100 }],
-  items: [
-    { id: 'maman', name: 'Participation maman', amount: 200, cat: 'fixe', rec: 'mensuel', day: null },
-    { id: 'ugc', name: 'UGC Illimité', amount: 25, cat: 'fixe', rec: 'mensuel', day: null },
-    { id: 'canal', name: 'Canal+', amount: 16, cat: 'fixe', rec: 'mensuel', day: null },
-    { id: 'bouygues', name: 'Bouygues Telecom', amount: 10, cat: 'fixe', rec: 'mensuel', day: null },
-    { id: 'coiffeur', name: 'Coiffeur', amount: 25, cat: 'fixe', rec: 'mensuel', day: null },
-    { id: 'sorties', name: 'Sorties & Restaurants', amount: 150, cat: 'vie', rec: 'mensuel', rollover: 'save' },
-    { id: 'courses', name: 'Courses & Repas extérieurs', amount: 100, cat: 'vie', rec: 'mensuel', rollover: 'save' },
-    { id: 'shopping', name: 'Shopping & Vêtements', amount: 130, cat: 'shopping', rec: 'mensuel', rollover: 'save' },
-    { id: 'hadrien', name: 'Remboursement Hadrien', amount: 300, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
-    { id: 'nordine', name: 'Remboursement Nordine', amount: 100, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
-    { id: 'klarna', name: 'Klarna', amount: 60, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
-    { id: 'ugc-retard', name: 'Régularisation retard UGC', amount: 25, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
-    { id: 'canal-retard', name: 'Régularisation retard Canal+', amount: 16, cat: 'dette', rec: 'ponctuel', month: '2026-12', day: null },
-    { id: 'virement-epargne', name: 'Virement épargne', amount: 1000, cat: 'epargne', rec: 'mensuel', from: '2026-12', day: 1 },
-    { id: 'site-1', name: 'Site internet — tranche 1', amount: 300, cat: 'revenu', rec: 'ponctuel', month: '2026-12', day: null },
-    { id: 'site-2', name: 'Site internet — tranche 2', amount: 300, cat: 'revenu', rec: 'ponctuel', month: '2027-01', day: null },
-  ],
+  settings: { ...realSettings(), remindDays: 7, firstName: 'Mohamed', livretRate: LIVRET_A_RATE, livretRateUntil: LIVRET_A_UNTIL },
+  accounts: [{ id: 'epargne', name: 'Épargne', kind: 'epargne', balance: 0, rate: 0, share: 100 }],
+  items: realItems(),
   expenses: [],
   paid: {},
   months: {},
-  pots: [
-    { id: 'matelas', name: 'Matelas de sécurité', pct: 40, target: 3000, deadline: null, initial: 0 },
-    { id: 'voyage', name: 'Voyage', pct: 30, target: 1500, deadline: null, initial: 0 },
-    { id: 'voiture', name: 'Voiture', pct: 20, target: 6000, deadline: null, initial: 0 },
-  ],
+  pots: [],
   scenarios: [],
   favorites: [],
+  importRules: {},
+  imported: [],
   meta: { updatedAt: null, lastBackupAt: null, installHintDismissed: false, celebrated: [] },
 });
 
@@ -127,5 +147,7 @@ export function migrate(input) {
     paid: s.paid || {},
     expenses: s.expenses || [],
     pots: s.pots || [],
+    importRules: s.importRules || {},
+    imported: s.imported || [],
   };
 }

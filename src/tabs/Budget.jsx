@@ -33,6 +33,7 @@ function subtitle(it) {
     if (it.from) parts.push(`dès ${monthShort(it.from)}`);
     if (it.until) parts.push(`jusqu'à ${monthShort(it.until)}`);
   }
+  if (it.maybe) parts.push('à vérifier, pas compté');
   if (isEnvelope(it)) parts.push(it.rollover === 'next' ? 'reste reporté' : 'reste épargné');
   else if (it.day) parts.push(`le ${it.day}`);
   return parts.join(' · ');
@@ -57,6 +58,7 @@ export default function Budget() {
     { k: 'vie', label: 'Vie courante', v: plan.byCat.vie, color: CATS.vie.color, sign: '−' },
     { k: 'shopping', label: 'Shopping', v: plan.byCat.shopping, color: CATS.shopping.color, sign: '−' },
     { k: 'dette', label: 'Dettes du mois', v: plan.byCat.dette, color: CATS.dette.color, sign: '−' },
+    { k: 'projet', label: 'Projets', v: plan.byCat.projet, color: CATS.projet.color, sign: '−' },
     { k: 'epargne', label: 'Épargne', v: plan.savingsLine, color: CATS.epargne.color, sign: '−' },
   ].filter((x) => x.k === 'income' || x.v > 0);
   const max = Math.max(plan.income, 1);
@@ -105,7 +107,7 @@ export default function Budget() {
                 <div className="border-t border-line divide-y divide-line">
                   {c === 'revenu' && (
                     <div className="flex items-center gap-2 px-4 min-h-[60px]">
-                      <div className="min-w-0 flex-1"><div className="text-[15px]">Salaire net</div>
+                      <div className="min-w-0 flex-1"><div className="text-[15px]">Paie de {monthLabel(state.settings.startMonth).toLowerCase()}</div>
                         <div className="text-[12px] text-faint truncate">{(state.settings.salaryChanges || []).length ? state.settings.salaryChanges.map((ch) => `${eur(ch.amount)} dès ${monthShort(ch.from)}`).join(' · ') : 'Chaque mois'}</div>
                       </div>
                       <AmountEditor value={state.settings.salary} onChange={setSalary} label="salaire" />
@@ -113,7 +115,8 @@ export default function Budget() {
                   )}
                   {c === 'revenu' && (state.settings.salaryChanges || []).map((ch) => (
                     <div key={ch.from} className="flex items-center gap-2 px-4 min-h-[48px] text-[13px]">
-                      <span className="flex-1 text-muted">Changement de salaire prévu : <b className="text-fg num">{eur(ch.amount)}</b> dès {monthLabel(ch.from).toLowerCase()}</span>
+                      <span className="flex-1 text-muted">Paie prévue dès {monthLabel(ch.from).toLowerCase()}</span>
+                      <AmountEditor value={ch.amount} onChange={(v) => update((s) => ({ ...s, settings: { ...s.settings, salaryChanges: s.settings.salaryChanges.map((x) => (x.from === ch.from ? { ...x, amount: v } : x)) } }))} label={`paie de ${monthLabel(ch.from).toLowerCase()}`} />
                       <button onClick={() => updateUndoable((s) => ({ ...s, settings: { ...s.settings, salaryChanges: s.settings.salaryChanges.filter((x) => x.from !== ch.from) } }), 'Changement de salaire supprimé')} className="tap grid place-items-center text-faint" aria-label="Supprimer ce changement"><X size={16} /></button>
                     </div>
                   ))}
@@ -144,7 +147,7 @@ export default function Budget() {
                     );
                   })}
                   {c === 'epargne' && items.length === 0 && <div className="px-4 py-3 text-[14px] text-muted">Ajoute un virement mensuel pour te payer en premier.</div>}
-                  <button onClick={() => openSheet('item', { cat: c, rec: c === 'dette' ? 'ponctuel' : 'mensuel' })} className="w-full min-h-[48px] flex items-center gap-2 px-4 text-[15px] text-accent"><Plus size={18} /> Ajouter</button>
+                  <button onClick={() => openSheet('item', { cat: c, rec: c === 'dette' || c === 'projet' ? 'ponctuel' : 'mensuel' })} className="w-full min-h-[48px] flex items-center gap-2 px-4 text-[15px] text-accent"><Plus size={18} /> Ajouter</button>
                 </div>
               )}
             </section>

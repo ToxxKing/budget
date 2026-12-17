@@ -4,10 +4,11 @@ import { useApp } from '../lib/store';
 import { CATS, CAT_ORDER, LIVRET_A_RATE } from '../lib/defaults';
 import { CAT_ICONS } from './icons';
 import { eur, parseAmount, toInput, uid } from '../lib/format';
-import { formatDay, monthLabel, monthRange, todayDayKey } from '../lib/dates';
+import { formatDay, monthLabel, monthRange, todayDayKey, todayKey } from '../lib/dates';
 import { buildClosing, isEnvelope, itemApplies, shares, weekEnvelope } from '../lib/engine';
 import { confetti, confettiFrom } from '../lib/fx';
 import { AnimatedNumber } from './motion';
+import { BankImportSheet } from './bankImport';
 import { Sheet, Field, PrimaryBtn, GhostBtn, DangerBtn, Segmented, SwipeRow, MonthSelect } from './ui';
 
 function ConfirmDelete({ label, onConfirm }) {
@@ -38,7 +39,7 @@ export function ExpenseSheet() {
   const { state, update, updateUndoable, notify, sheet, closeSheet } = useApp();
   const open = sheet?.type === 'expense';
   const editing = sheet?.data?.expense || null;
-  const envelopes = state.items.filter(isEnvelope);
+  const envelopes = state.items.filter((i) => isEnvelope(i) && itemApplies(i, todayKey()));
   const [itemId, setItemId] = useState('');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
@@ -49,11 +50,12 @@ export function ExpenseSheet() {
     if (editing) {
       setItemId(editing.itemId ?? 'autre'); setAmount(toInput(editing.amount)); setNote(editing.note || ''); setDate(editing.date);
     } else {
-      setItemId(sheet.data.itemId ?? envelopes[0]?.id ?? 'autre'); setAmount(''); setNote(''); setDate(todayDayKey());
+      const want = sheet.data.itemId;
+      setItemId(want && envelopes.some((e) => e.id === want) ? want : 'autre'); setAmount(''); setNote(''); setDate(todayDayKey());
     }
   }, [open]); // eslint-disable-line
   const val = parseAmount(amount);
-  const choices = [...envelopes, { id: 'autre', name: 'Hors budget', cat: 'autre' }];
+  const choices = [{ id: 'autre', name: 'Autre dépense', cat: 'autre' }, ...envelopes];
   const env = state.items.find((i) => i.id === itemId);
   const week = env && isEnvelope(env) ? weekEnvelope(state, env) : null;
   const before = week ? week.remaining + (editing && editing.itemId === itemId ? editing.amount : 0) : null;
@@ -269,7 +271,7 @@ export function ItemSheet() {
     const cat = item.cat || 'fixe';
     setF({
       name: item.name || '', amount: toInput(item.amount), cat,
-      rec: item.rec || (cat === 'dette' ? 'ponctuel' : 'mensuel'),
+      rec: item.rec || (cat === 'dette' || cat === 'projet' ? 'ponctuel' : 'mensuel'), note: item.note || '', maybe: !!item.maybe,
       month: item.month || state.settings.startMonth, day: item.day ? String(item.day) : '', rollover: item.rollover || 'save',
       from: item.from || '', until: item.until || '',
     });
@@ -284,6 +286,8 @@ export function ItemSheet() {
       name: f.name.trim(), amount: val, cat: f.cat, rec: f.rec,
       ...(f.rec === 'ponctuel' ? { month: f.month } : { from: f.from || null, until: f.until || null }),
       ...(env ? { rollover: f.rollover } : { day: f.day ? Number(f.day) : null }),
+      ...(f.note?.trim() ? { note: f.note.trim() } : {}),
+      ...(f.maybe && (f.cat === 'projet' || f.cat === 'revenu') ? { maybe: true } : {}),
     };
     update((s) => ({ ...s, items: isNew ? [...s.items, { id: uid(), ...data }] : s.items.map((x) => (x.id === item.id ? { id: x.id, ...data } : x)) }));
     notify(isNew ? 'Ligne ajoutée' : 'Modifications enregistrées', 'good');
@@ -299,7 +303,7 @@ export function ItemSheet() {
         <Field label="Catégorie">
           <div className="grid grid-cols-2 gap-2">
             {CAT_ORDER.map((c) => (
-              <button type="button" key={c} onClick={() => setF({ ...f, cat: c, rec: c === 'dette' ? 'ponctuel' : c === 'epargne' ? 'mensuel' : f.rec })}
+              <button type="button" key={c} onClick={() => setF({ ...f, cat: c, rec: c === 'dette' || c === 'projet' ? 'ponctuel' : c === 'epargne' ? 'mensuel' : f.rec })}
                 className={`min-h-[46px] rounded-xl border px-3 text-[14px] text-left font-medium ${f.cat === c ? 'border-accent bg-accent/10 text-fg' : 'border-line bg-card2 text-muted'}`}>
                 <span className="inline-block h-2 w-2 rounded-full mr-2" style={{ background: CATS[c].color }} />{CATS[c].label}
               </button>
@@ -330,6 +334,14 @@ export function ItemSheet() {
               {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>Le {d}{d === 1 ? 'er' : ''} du mois</option>)}
             </select>
           </Field>
+        )}
+        {(f.cat === 'projet' || f.cat === 'revenu') && (
+          <>
+            <Field label="Détail (facultatif)"><input id="it-note" value={f.note || ''} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={f.cat === 'projet' ? 'Ex : scooter 2 700 € + carte grise 140 €' : 'Ex : si elle est versée'} className="input w-full" /></Field>
+            <Field label={f.cat === 'projet' ? 'Pas encore sûr' : 'Pas promis'} hint="Affiché, mais pas compté dans tes calculs tant que ce n'est pas sûr.">
+              <Segmented value={f.maybe ? 'maybe' : 'sure'} onChange={(v) => setF({ ...f, maybe: v === 'maybe' })} options={[{ value: 'sure', label: 'Compté' }, { value: 'maybe', label: 'À vérifier' }]} />
+            </Field>
+          </>
         )}
         <PrimaryBtn type="submit" disabled={!f.name?.trim() || !val}>{isNew ? 'Ajouter' : 'Enregistrer'}</PrimaryBtn>
         {!isNew && <ConfirmDelete label="Supprimer cette ligne" onConfirm={del} />}
@@ -380,8 +392,8 @@ export function PotSheet() {
 
 /* ---------- Compte d'épargne ---------- */
 const PRESETS = [
-  { kind: 'livret-a', name: 'Livret A', rate: LIVRET_A_RATE },
-  { kind: 'ldds', name: 'LDDS', rate: LIVRET_A_RATE },
+  { kind: 'livret-a', name: 'Livret A', regulated: true },
+  { kind: 'ldds', name: 'LDDS', regulated: true },
   { kind: 'livret', name: 'Livret bancaire', rate: 0 },
   { kind: 'epargne', name: 'Épargne libre', rate: 0 },
 ];
@@ -391,8 +403,10 @@ export function AccountSheet() {
   const acc = sheet?.data;
   const isNew = !acc?.id;
   const [f, setF] = useState({});
+  const livretRate = state.settings.livretRate ?? LIVRET_A_RATE;
+  const presetRate = (p) => (p.regulated ? livretRate : p.rate);
   useEffect(() => {
-    if (open) setF({ name: acc.name || '', kind: acc.kind || 'livret-a', balance: toInput(acc.balance ?? ''), rate: toInput(acc.rate ?? (isNew ? LIVRET_A_RATE : 0)), share: acc.share ?? (isNew ? 0 : 100) });
+    if (open) setF({ name: acc.name || '', kind: acc.kind || 'livret-a', balance: toInput(acc.balance ?? ''), rate: toInput(acc.rate ?? (isNew ? livretRate : 0)), share: acc.share ?? (isNew ? 0 : 100) });
   }, [open]); // eslint-disable-line
   const save = (e) => {
     e.preventDefault();
@@ -408,9 +422,9 @@ export function AccountSheet() {
         {isNew && (
           <div className="mb-3 grid grid-cols-2 gap-2">
             {PRESETS.map((p) => (
-              <button type="button" key={p.kind} onClick={() => setF({ ...f, kind: p.kind, name: p.name, rate: toInput(p.rate) })}
+              <button type="button" key={p.kind} onClick={() => setF({ ...f, kind: p.kind, name: p.name, rate: toInput(presetRate(p)) })}
                 className={`min-h-[52px] rounded-xl border px-3 text-left ${f.kind === p.kind ? 'border-accent bg-accent/10' : 'border-line bg-card2'}`}>
-                <div className="text-[14px] font-semibold">{p.name}</div><div className="text-[12px] text-muted num">{p.rate ? `${toInput(p.rate)} %` : 'Sans intérêts'}</div>
+                <div className="text-[14px] font-semibold">{p.name}</div><div className="text-[12px] text-muted num">{presetRate(p) ? `${toInput(presetRate(p))} %` : 'Sans intérêts'}</div>
               </button>
             ))}
           </div>
@@ -493,5 +507,5 @@ export function CloseSheet() {
 }
 
 export function AllSheets() {
-  return (<><ExpenseSheet /><ExpensesListSheet /><ItemSheet /><PotSheet /><AccountSheet /><CloseSheet /></>);
+  return (<><ExpenseSheet /><ExpensesListSheet /><ItemSheet /><PotSheet /><AccountSheet /><CloseSheet /><BankImportSheet /></>);
 }

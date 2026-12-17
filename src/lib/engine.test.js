@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { defaultState, migrate } from './defaults';
+import { migrate } from './defaults';
+import { legacyState as defaultState } from './testFixture';
 import {
   planMonth, standardMonth, project, reachDate, buildClosing, currentCapital, firstOpenMonth,
   weekEnvelope, goalPlan, forecastMonth, canClose,
@@ -230,5 +231,14 @@ describe('départ en décembre', () => {
     expect(dec.savingsLine).toBe(1000);
     expect(dec.free).toBe(143);
     expect(project(s, 1)[0].capital).toBe(900 + 1143);
+  });
+});
+
+describe('horizon des projections', () => {
+  it('avance avec la date du jour', async () => {
+    const { horizonKey, horizonLabel } = await import('./engine');
+    expect(horizonKey(new Date(2026, 11, 17))).toBe('2027-12');
+    expect(horizonKey(new Date(2027, 5, 1))).toBe('2028-12');
+    expect(horizonLabel(new Date(2027, 5, 1))).toBe('Fin 2028');
   });
 });

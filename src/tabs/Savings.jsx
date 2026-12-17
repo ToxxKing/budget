@@ -3,11 +3,11 @@ import { Calendar, Check, Landmark, Plus, Target, AlertTriangle, Flag, PiggyBank
 import { useApp } from '../lib/store';
 import { eur, parseAmount, toInput } from '../lib/format';
 import { addMonths, monthDiff, monthLabel, monthRange, monthShort, todayKey } from '../lib/dates';
-import { currentBalances, currentCapital, firstOpenMonth, goalPlan, potMonthly, potValue, project, reachDate, shares, standardMonth } from '../lib/engine';
+import { currentBalances, currentCapital, firstOpenMonth, goalPlan, horizonKey, horizonLabel, potMonthly, potValue, project, reachDate, shares, standardMonth } from '../lib/engine';
 import { Bar, CatIcon, Chip, Field, MonthSelect, PageTitle, SectionTitle } from '../components/ui';
 import { AnimatedNumber } from '../components/motion';
 import { LineChart } from '../components/charts';
-import { CATS } from '../lib/defaults';
+import { CATS, LIVRET_A_RATE, LIVRET_A_UNTIL, REGULATED_KINDS } from '../lib/defaults';
 import { paidKey, planMonth } from '../lib/engine';
 
 const PALIERS = [{ v: 3000, name: 'Palier 1' }, { v: 5000, name: 'Palier 2' }, { v: 10000, name: 'Objectif principal' }];
@@ -25,12 +25,15 @@ export default function Savings() {
   const balances = currentBalances(state);
   const sh = shares(state.accounts);
   const std = standardMonth(state);
-  const proj = project(state, Math.max(1, monthDiff(state.settings.startMonth, '2027-12') + 1));
-  const end2027 = proj[proj.length - 1]?.capital;
+  const proj = project(state, Math.max(1, monthDiff(state.settings.startMonth, horizonKey()) + 1));
+  const endHorizon = proj[proj.length - 1]?.capital;
   const openKey = firstOpenMonth(state);
   const endOpen = proj.find((p) => p.key === openKey)?.capital;
   const totalPct = state.pots.reduce((a, p) => a + (p.pct || 0), 0);
   const closedCount = Object.keys(state.months).length;
+  // Le taux réglementé a peut-être changé : rappel une fois la période de validité passée.
+  const livretUntil = state.settings.livretRateUntil ?? LIVRET_A_UNTIL;
+  const livretStale = tKey > livretUntil && state.accounts.some((a) => REGULATED_KINDS.includes(a.kind));
 
   // Objectif inversé
   const [goal, setGoal] = useState({ target: '2000', deadline: addMonths(tKey, 8) });
@@ -51,7 +54,7 @@ export default function Savings() {
         <div className="mt-4 grid grid-cols-3 gap-2 text-[12px]">
           <div className="rounded-xl bg-black/30 p-2.5"><div className="text-muted">Fin {monthShort(openKey)}</div><div className="num text-[15px] font-bold">{eur(endOpen ?? capital, 0)}</div></div>
           <div className="rounded-xl bg-black/30 p-2.5"><div className="text-muted">Surplus type</div><div className="num text-[15px] font-bold text-good">+{eur(std.saved, 0)}</div></div>
-          <div className="rounded-xl bg-black/30 p-2.5"><div className="text-muted">Fin 2027</div><div className="num text-[15px] font-bold">{end2027 != null ? eur(end2027, 0) : '—'}</div></div>
+          <div className="rounded-xl bg-black/30 p-2.5"><div className="text-muted">{horizonLabel()}</div><div className="num text-[15px] font-bold">{endHorizon != null ? eur(endHorizon, 0) : '—'}</div></div>
         </div>
         <div className="mt-3 text-[12px] text-muted">Le capital réel avance à chaque clôture de mois. Les projections ajoutent le surplus prévu, les revenus annexes et les intérêts.</div>
       </section>
@@ -89,6 +92,12 @@ export default function Savings() {
       <section className="card p-4 mb-5"><LineChart base={proj} /></section>
 
       {/* Comptes */}
+      {livretStale && (
+        <button onClick={() => go('settings')} className="press w-full mb-3 rounded-2xl border border-warn/40 bg-warn/10 p-4 flex items-start gap-3 text-left">
+          <AlertTriangle size={20} className="text-warn shrink-0 mt-0.5" />
+          <div className="text-[14px]"><div className="font-semibold">Le taux du Livret A a sans doute changé</div><div className="text-muted">Ton taux ({toInput(state.settings.livretRate ?? LIVRET_A_RATE)} %) n'était valable que jusqu'à fin {monthLabel(livretUntil).toLowerCase()}. Mets-le à jour dans les Réglages.</div></div>
+        </button>
+      )}
       <SectionTitle right={`${state.accounts.length} compte${state.accounts.length > 1 ? 's' : ''}`}>Comptes</SectionTitle>
       <div className="card divide-y divide-line mb-2 overflow-hidden">
         {state.accounts.map((a, i) => (

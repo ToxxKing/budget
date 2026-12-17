@@ -36,10 +36,10 @@ export const Field = ({ label, hint, children }) => (
 );
 
 export const PrimaryBtn = ({ children, className = '', ...p }) => (
-  <button {...p} className={`press min-h-[52px] w-full rounded-2xl bg-accent text-accent-ink font-semibold text-[17px] flex items-center justify-center gap-2 active:scale-[.98] transition disabled:opacity-40 ${className}`}>{children}</button>
+  <button {...p} className={`press min-h-[52px] w-full rounded-2xl bg-accent text-accent-ink font-bold text-[17px] flex items-center justify-center gap-2 active:scale-[.98] transition disabled:bg-card2 disabled:text-faint ${className}`}>{children}</button>
 );
 export const GhostBtn = ({ children, className = '', ...p }) => (
-  <button {...p} className={`press min-h-[48px] rounded-2xl bg-card2 border border-line font-medium text-[15px] flex items-center justify-center gap-2 px-4 active:scale-[.98] transition disabled:opacity-40 ${className}`}>{children}</button>
+  <button {...p} className={`press min-h-[48px] rounded-2xl bg-card2 border border-line font-medium text-[15px] flex items-center justify-center gap-2 px-4 active:scale-[.98] transition disabled:bg-card2 disabled:text-faint ${className}`}>{children}</button>
 );
 export const DangerBtn = ({ children, className = '', ...p }) => (
   <button {...p} className={`min-h-[48px] rounded-2xl bg-bad text-black font-semibold text-[15px] flex items-center justify-center gap-2 px-4 active:scale-[.98] transition ${className}`}>{children}</button>

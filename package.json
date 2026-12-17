@@ -1,7 +1,7 @@
 {
   "name": "budget-pwa",
   "private": true,
-  "version": "3.1.0",
+  "version": "4.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/bricolage-grotesque": "^5.3.2",
     "idb-keyval": "6.2.1",
     "lucide-react": "0.383.0",
     "react": "18.3.1",

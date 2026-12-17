@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Lock, Unlock, CloudUpload, Smartphone, X, Flame, Settings as Gear, PiggyBank, Sparkles, ChevronRight as Go } from 'lucide-react';
+import { Landmark, SlidersHorizontal, Check, ChevronLeft, ChevronRight, Lock, Unlock, CloudUpload, Smartphone, X, Flame, Settings as Gear, PieChart as ChartPie, PiggyBank, ChevronRight as Go } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { CATS } from '../lib/defaults';
 import { eur } from '../lib/format';
 import { addMonths, clampKey, daysInMonth, formatDay, monthLabel, todayKey, monthName } from '../lib/dates';
-import { canClose, certaintyOf, dueInfo, forecastMonth, itemApplies, isEnvelope, lastClosedMonth, paidKey, planMonth, streakDays, weekEnvelope, expensesOf } from '../lib/engine';
+import { canClose, dueInfo, forecastMonth, isEnvelope, lastClosedMonth, paidKey, planMonth, streakDays, weekEnvelope, expensesOf } from '../lib/engine';
 import { isIOS, isStandalone } from '../lib/storage';
 import { Bar, SwipeRow } from '../components/ui';
 import { AnimatedNumber, TiltCard, Ring } from '../components/motion';
@@ -22,7 +22,7 @@ function dueChip(info, done, isIncome, isSaving) {
 
 const short = (name) => name.split(' & ')[0];
 
-export default function Home() {
+export default function Depenses() {
   const { state, update, updateMeta, notify, openSheet, backupNow, go } = useApp();
   const now = new Date();
   const tKey = todayKey(now);
@@ -33,11 +33,6 @@ export default function Home() {
 
   const plan = planMonth(state, key);
   const fc = forecastMonth(state, key);
-  const unsure = state.items.filter((i) => i.cat !== 'epargne' && certaintyOf(i) !== 'certain' && itemApplies(i, key));
-  const unsureText = !unsure.length ? "Dis-lui ce que tu dois payer, même si ce n'est pas sûr."
-    : plan.pending.expenses > 0 ? `${unsure.length} incertain${unsure.length > 1 ? 's' : ''} ce mois-ci · si tout arrive, il te reste ${eur(plan.freeWorst, 0)}`
-    : plan.pending.incomes > 0 ? `${unsure.length} incertain${unsure.length > 1 ? 's' : ''} ce mois-ci · si tout se passe bien, il te reste ${eur(plan.freeBest, 0)}`
-    : `${unsure.length} ligne${unsure.length > 1 ? 's' : ''} probable${unsure.length > 1 ? 's' : ''}, déjà comptée${unsure.length > 1 ? 's' : ''}`;
   const snap = state.months[key];
   const isCurrent = key === tKey;
   const live = isCurrent && !snap;
@@ -88,29 +83,29 @@ export default function Home() {
     else notify(d.it.cat === 'revenu' ? `${d.it.name} reçu, super !` : d.it.cat === 'epargne' ? `+${eur(d.it.amount)} à l'abri, bien joué !` : `${d.it.name} réglé`, d.it.cat === 'epargne' ? 'party' : 'good');
   };
 
-  const recent = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date) || 0).slice(0, 4);
+  const recent = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date) || 0).slice(0, 8);
   const itemsById = new Map(state.items.map((i) => [i.id, i]));
   const reopenable = snap && lastClosedMonth(state) === key;
   const hour = now.getHours();
   const hello = hour >= 18 || hour < 5 ? 'Bonsoir' : 'Bonjour';
   const total = Math.max(plan.income, plan.expenses + plan.savingsLine);
-  const segs = [...['fixe', 'vie', 'shopping', 'dette'].map((c) => ({ c, v: plan.byCat[c] })), { c: 'epargne', v: plan.savingsLine }].filter((x) => x.v > 0);
+  const segs = [...['fixe', 'vie', 'shopping', 'dette', 'projet'].map((c) => ({ c, v: plan.byCat[c] })), { c: 'epargne', v: plan.savingsLine }].filter((x) => x.v > 0);
 
   return (
     <div>
-      <header className="mb-3 flex items-end justify-between gap-3 pt-2">
-        <div className="min-w-0">
-          <div className="label mb-1">{now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-          <h1 className="text-[30px] leading-[1.05] font-extrabold tracking-tight truncate">{hello}{state.settings.firstName ? ` ${state.settings.firstName}` : ''}</h1>
+      <header className="mb-3 flex items-center justify-between gap-3 pt-4">
+        <h1 className="font-display text-[30px] leading-[1.05] font-extrabold tracking-tight">Dépenses</h1>
+        <div className="flex gap-2 shrink-0">
+          <button onClick={() => openSheet('bank')} className="press h-11 px-3.5 rounded-full bg-card border border-line flex items-center gap-1.5 text-[14px] font-bold"><Landmark size={17} /> Relevé</button>
+          <button onClick={() => go('budget')} className="press h-11 w-11 rounded-full bg-card border border-line grid place-items-center" aria-label="Modifier le budget"><SlidersHorizontal size={18} /></button>
         </div>
-        <button onClick={() => go('settings')} className="tap grid place-items-center rounded-full bg-card border border-line text-muted shrink-0" aria-label="Réglages"><Gear size={20} /></button>
       </header>
 
       {/* Bannières utiles */}
       {(closeSoon || showInstall || needBackup) && (
         <div className="space-y-2 mb-3">
           {closeSoon && (
-            <button onClick={() => openSheet('close', { key })} className="press w-full rounded-2xl p-4 flex items-center gap-3 text-left" style={{ background: 'linear-gradient(120deg, rgba(143,168,255,.22), rgba(255,122,184,.16))', border: '1px solid rgba(143,168,255,.35)' }}>
+            <button onClick={() => openSheet('close', { key })} className="press w-full rounded-2xl p-4 flex items-center gap-3 text-left" style={{ background: 'rgba(200,245,96,.12)', border: '1px solid rgba(200,245,96,.35)' }}>
               <Lock size={20} className="text-accent shrink-0" />
               <div className="flex-1 text-[14px]"><div className="font-semibold">{key < tKey ? `${monthName(key)} est terminé` : `Plus que ${monthDaysLeft + 1} jours en ${monthName(key).toLowerCase()}`}</div><div className="text-muted">Clôture le mois pour voir ce que tu as vraiment épargné.</div></div>
               <Go size={18} className="text-faint" />
@@ -131,53 +126,6 @@ export default function Home() {
           )}
         </div>
       )}
-
-      {/* Carte principale : la réponse à « combien je peux encore dépenser ? » */}
-      {live && envelopes.length > 0 ? (
-        <TiltCard className={`applecard p-5 mb-3 ${weekLeft >= 0 ? 'warm' : ''}`}>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-medium text-muted">Tu peux encore dépenser</span>
-            <span className="text-[12px] font-semibold rounded-full px-2.5 py-1 bg-white/10 text-white/80">jusqu'à dimanche</span>
-          </div>
-          <AnimatedNumber value={weekLeft} format={(v) => eur(v, 0)} className={`num block mt-1 text-[52px] font-extrabold tracking-tight leading-none ${weekLeft < 0 ? 'text-bad' : ''}`} />
-          <div className="mt-1.5 text-[14px] text-muted">
-            {weekLeft >= 0 ? <>soit <b className="text-fg num">{eur(perDay, 0)} par jour</b> pendant {daysLeft} jour{daysLeft > 1 ? 's' : ''}</> : <>Tu as dépassé tes enveloppes de la semaine.</>}
-          </div>
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            {weeks.map(({ env, w }) => {
-              const avail = w.weekBudget + w.report;
-              const left = w.remaining;
-              const col = left < 0 ? 'var(--bad)' : CATS[env.cat].color;
-              return (
-                <button key={env.id} onClick={() => openSheet('expense', { itemId: env.id })} className="press rounded-2xl bg-black/30 p-2.5 flex flex-col items-center text-center" aria-label={`Ajouter une dépense : ${env.name}`}>
-                  <div className="relative">
-                    <Ring value={avail > 0 ? Math.max(0, left) / avail : 0} size={52} stroke={5} color={col} />
-                    <span className="absolute inset-0 grid place-items-center num text-[13px] font-bold rotate-0">{eur(left, 0)}</span>
-                  </div>
-                  <div className="mt-1.5 text-[12px] font-medium leading-tight truncate w-full">{short(env.name)}</div>
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-2 text-center text-[11px] text-white/50">Touche une enveloppe pour y ajouter une dépense</div>
-        </TiltCard>
-      ) : (
-        <TiltCard className="applecard p-5 mb-3">
-          <div className="text-[13px] font-medium text-muted">{snap ? 'Épargné ce mois' : 'Reste libre prévu'}</div>
-          <AnimatedNumber value={snap ? fc.saved : fc.free} format={(v) => eur(v, 0)} className="num block mt-1 text-[46px] font-extrabold tracking-tight leading-none" />
-          <div className="mt-1 text-[13px] text-muted">{snap ? `${eur(snap.planned.saved, 0)} prévus` : `sur ${eur(fc.income)} de revenus, après ${eur(plan.savingsLine)} d'épargne`}</div>
-        </TiltCard>
-      )}
-
-      {/* Assistant : parler de ce qu'on a à payer, certain ou non */}
-      <button onClick={() => openSheet('assistant')} className="press card w-full p-4 mb-3 flex items-center gap-3 text-left">
-        <span className="h-10 w-10 rounded-2xl grid place-items-center bg-accent/15 text-accent shrink-0"><Sparkles size={20} /></span>
-        <div className="flex-1 min-w-0 text-[14px]">
-          <div className="font-semibold">Parler à l'assistant</div>
-          <div className="text-muted">{unsureText}</div>
-        </div>
-        <Go size={18} className="text-faint shrink-0" />
-      </button>
 
       {/* Mois : navigation + résumé chiffré */}
       <section className="card p-4 mb-3">
@@ -219,7 +167,7 @@ export default function Home() {
       {/* Échéances */}
       <section className="mb-3">
         <div className="flex items-end justify-between mb-2 mt-4">
-          <h2 className="text-[20px] font-bold tracking-tight">Échéances</h2>
+          <h2 className="text-[20px] font-bold tracking-tight">À payer ce mois</h2>
           <span className="text-[13px] text-muted num">{toPay > 0 ? `${eur(toPay)} à régler` : 'Tout est réglé'}</span>
         </div>
         <div className="card divide-y divide-line overflow-hidden">
@@ -250,7 +198,7 @@ export default function Home() {
       {recent.length > 0 && (
         <section className="mb-3">
           <div className="flex items-end justify-between mb-2 mt-4">
-            <h2 className="text-[20px] font-bold tracking-tight">Récentes</h2>
+            <h2 className="text-[20px] font-bold tracking-tight">Dernières dépenses</h2>
             <button onClick={() => openSheet('expenses', {})} className="text-[14px] text-accent font-medium min-h-[36px]">Tout voir</button>
           </div>
           <div className="card divide-y divide-line overflow-hidden">

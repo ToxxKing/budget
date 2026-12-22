@@ -7,11 +7,24 @@
  *  - net ≈ 78,6 % du brut.
  *  - fin de mission : IFM = 10 % du brut total de la mission, congés payés = 10 % de (brut + IFM),
  *    versés avec la dernière paie.
+ * Jours fériés (nuits du 25/12 et du 01/01) : 3h10 au taux de base sans majoration (20h50–minuit),
+ * puis 6h15 avec nuit +27 % et repos compensateur +3 %, + assiduité ≈ 161,75 € brut.
+ * Prime PEAK : 500 € brut, versée en janvier ou en février, comptée dans la base IFM/congés payés.
+ * Taux de prélèvement à la source (PAS) : retiré du net s'il est renseigné.
  */
 import { addMonths, daysInMonth } from './dates';
 import { round2 } from './format';
 
-export const PAY_RULES = { perNight: 157.15, assiduite: 8.04, sundayExtra: 118.13, netRatio: 0.786, ifm: 0.1, iccp: 0.1 };
+export const PAY_RULES = {
+  perNight: 157.15, assiduite: 8.04, sundayExtra: 118.13, netRatio: 0.786, ifm: 0.1, iccp: 0.1, pas: 0,
+  holidays: ['2026-12-25', '2027-01-01'], holidayNight: 161.75,
+};
+
+/** Règles de la mission : celles du bulletin, avec les réglages modifiés dans l'appli. */
+export const rulesOf = (mission) => ({ ...PAY_RULES, ...(mission?.rules || {}) });
+
+/** Net versé à partir d'un brut : ratio du bulletin, puis prélèvement à la source. */
+export const netOf = (brut, rules) => round2(brut * rules.netRatio * (1 - (rules.pas || 0) / 100));
 
 const pad = (n) => String(n).padStart(2, '0');
 const dayKey = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
@@ -24,11 +37,14 @@ export function missionMonths(mission) {
   return out;
 }
 
-/** Une nuit est prévue si elle tombe dans la mission un jour de la semaine habituel (0 = dimanche). */
-export const isPlannedNight = (mission, date, weekday) => date >= mission.start && date <= mission.end && (mission.days || []).includes(weekday);
+/**
+ * Une nuit est prévue si elle commence dans la mission un jour de la semaine habituel (0 = dimanche).
+ * La mission finit le matin du dernier jour : la nuit qui commence ce jour-là n'en fait plus partie.
+ */
+export const isPlannedNight = (mission, date, weekday) => date >= mission.start && date < mission.end && (mission.days || []).includes(weekday);
 
 /** Jours du mois avec leur état : prévu, travaillé (prévu non retiré, ou ajouté), dimanche. */
-export function monthDays(mission, key) {
+export function monthDays(mission, key, rules = rulesOf(mission)) {
   const [y, m] = key.split('-').map(Number);
   const off = new Set(mission.off || []);
   const extra = new Set(mission.extra || []);
@@ -40,40 +56,52 @@ export function monthDays(mission, key) {
     const inMission = date >= mission.start && date <= (mission.flexEnd || mission.end);
     const planned = isPlannedNight(mission, date, weekday);
     const worked = inMission && ((planned && !off.has(date)) || extra.has(date));
-    return { date, day: d, weekday, inMission, planned, worked, sunday: weekday === 0 };
+    const holiday = (rules.holidays || []).includes(date);
+    return { date, day: d, weekday, inMission, planned, worked, sunday: weekday === 0 && !holiday, holiday };
   });
 }
 
 /** Brut et net estimés d'un mois de travail (ou les vrais chiffres du bulletin s'ils sont connus). */
-export function monthPay(mission, key, rules = PAY_RULES) {
+export function monthPay(mission, key, rules = rulesOf(mission)) {
   const real = mission.actual?.[key];
-  const days = monthDays(mission, key).filter((d) => d.worked);
+  const days = monthDays(mission, key, rules).filter((d) => d.worked);
   const nights = days.length;
   const sundays = days.filter((d) => d.sunday).length;
-  if (real) return { key, nights: real.nights ?? nights, sundays: real.sundays ?? sundays, brut: real.brut, net: real.net, real: true };
-  const brut = round2(nights * (rules.perNight + rules.assiduite) + sundays * rules.sundayExtra);
-  return { key, nights, sundays, brut, net: round2(brut * rules.netRatio), real: false };
+  const holidays = days.filter((d) => d.holiday).length;
+  if (real) return { key, nights: real.nights ?? nights, sundays: real.sundays ?? sundays, holidays, brut: real.brut, net: real.net, real: true };
+  const brut = round2((nights - holidays) * (rules.perNight + rules.assiduite) + holidays * rules.holidayNight + sundays * rules.sundayExtra);
+  return { key, nights, sundays, holidays, brut, net: netOf(brut, rules), real: false };
 }
+
+/** Prime PEAK : { brut, payKey (mois de versement), count (comptée dans le budget) }. */
+export const peakOf = (mission) => (mission?.peak && mission.peak.brut > 0 ? mission.peak : null);
 
 /**
  * Toutes les paies de la mission : chaque mois est versé le mois suivant (vers le 10).
  * La dernière paie ajoute l'indemnité de fin de mission et les congés payés.
  */
-export function missionPays(mission, rules = PAY_RULES) {
+export function missionPays(mission, rules = rulesOf(mission)) {
   const months = missionMonths(mission).map((k) => monthPay(mission, k, rules));
-  const total = months.reduce((a, x) => a + x.brut, 0);
+  const peak = peakOf(mission);
+  const peakCounted = peak && peak.count ? peak.brut : 0;
+  // IFM et congés payés portent sur tout le brut de la mission, prime PEAK comprise si elle est comptée.
+  const total = months.reduce((a, x) => a + x.brut, 0) + peakCounted;
   const ifm = round2(total * rules.ifm);
   const iccp = round2((total + ifm) * rules.iccp);
   return months.map((m, i) => {
     const last = i === months.length - 1;
-    const brut = last ? round2(m.brut + ifm + iccp) : m.brut;
-    const net = m.real && !last ? m.net : round2(brut * rules.netRatio);
-    return { ...m, payKey: addMonths(m.key, 1), brut, net, last, ifm: last ? ifm : 0, iccp: last ? iccp : 0, workBrut: m.brut };
+    const payKey = addMonths(m.key, 1);
+    const extra = last ? ifm + iccp : 0;
+    const brut = round2(m.brut + extra);
+    const base = m.real ? round2(m.net + netOf(extra, rules)) : netOf(brut, rules);
+    const peakHere = peak && peak.payKey === payKey ? { brut: peak.brut, net: netOf(peak.brut, rules), count: !!peak.count } : null;
+    const net = round2(base + (peakHere && peakHere.count ? peakHere.net : 0));
+    return { ...m, payKey, brut, net, last, ifm: last ? ifm : 0, iccp: last ? iccp : 0, workBrut: m.brut, peak: peakHere };
   });
 }
 
 /** Paies prévues à mettre dans le budget : { from: mois de versement, amount: net arrondi }. */
-export function salaryChangesFrom(mission, rules = PAY_RULES) {
+export function salaryChangesFrom(mission, rules = rulesOf(mission)) {
   const pays = missionPays(mission, rules);
   const out = pays.map((p) => ({ from: p.payKey, amount: Math.round(p.net) }));
   // Après la dernière paie : plus de salaire prévu tant qu'aucune nouvelle mission n'est saisie.

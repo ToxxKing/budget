@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { monthDays, monthPay, missionPays, salaryChangesFrom, PAY_RULES } from './paie';
+import { realMission } from './defaults';
 
-const mission = { start: '2026-11-09', end: '2027-01-02', days: [5, 6, 0, 1], off: ['2026-12-25'], extra: [], actual: { '2026-11': { brut: 2667.14, net: 2096.6 } } };
+const mission = realMission();
+const withPeak = (payKey = '2027-01') => ({ ...mission, peak: { brut: 500, payKey, count: true } });
 
 describe('paie d\'intérim', () => {
   it('les règles retrouvent le bulletin de novembre (14 nuits, 3 dimanches)', () => {
@@ -10,39 +12,67 @@ describe('paie d\'intérim', () => {
     expect(Math.round(2667.14 * PAY_RULES.netRatio)).toBe(2096);
   });
 
-  it('décembre : 15 nuits dont 4 dimanches (le 25 retiré)', () => {
+  it('la nuit fériée : 3h10 au taux de base, 6h15 avec nuit et repos compensateur, + assiduité', () => {
+    const calc = (19 / 6) * 13.5 + 6.25 * 13.5 * 1.3 + 9.3;
+    expect(Math.abs(calc - PAY_RULES.holidayNight)).toBeLessThan(0.1);
+  });
+
+  it('décembre : 16 nuits du 4 au 28, dont le 25 (férié) et 4 dimanches', () => {
     const p = monthPay(mission, '2026-12');
-    expect(p.nights).toBe(15);
-    expect(p.sundays).toBe(4);
-    expect(p.brut).toBe(2950.37);
-    expect(Math.round(p.net)).toBe(2319);
-  });
-
-  it('cocher le 25 ajoute une nuit', () => {
-    const p = monthPay({ ...mission, off: [] }, '2026-12');
     expect(p.nights).toBe(16);
+    expect(p.sundays).toBe(4);
+    expect(p.holidays).toBe(1);
+    expect(p.brut).toBe(3112.12); // 15 × 165,19 + 161,75 + 4 × 118,13
+    expect(Math.round(p.net)).toBe(2446); // dans la fourchette 2 380 – 2 480
   });
 
-  it('une nuit hors des jours habituels peut être ajoutée', () => {
+  it('janvier : seulement la nuit du 1er au 2 (fériée), la mission finit le 2 au matin', () => {
+    const p = monthPay(mission, '2027-01');
+    expect(p.nights).toBe(1);
+    expect(p.brut).toBe(161.75);
+  });
+
+  it('retirer une nuit ou en ajouter une hors des jours habituels', () => {
+    expect(monthPay({ ...mission, off: ['2026-12-25'] }, '2026-12').nights).toBe(15);
     const d = monthDays({ ...mission, extra: ['2026-12-17'] }, '2026-12').find((x) => x.date === '2026-12-17');
     expect(d.worked).toBe(true);
   });
 
-  it('janvier : 2 nuits, puis IFM et congés payés sur la paie de février', () => {
-    const pays = missionPays(mission);
-    expect(pays.map((p) => p.payKey)).toEqual(['2026-12', '2027-01', '2027-02']);
-    expect(pays[0].net).toBe(2096.6); // bulletin réel
-    const last = pays[2];
-    expect(last.nights).toBe(2);
-    const total = 2667.14 + 2950.37 + last.workBrut;
+  it('février : IFM et congés payés sur tout le brut de la mission', () => {
+    const last = missionPays(mission)[2];
+    const total = 2667.14 + 3112.12 + 161.75;
     expect(last.ifm).toBeCloseTo(total * 0.1, 1);
     expect(last.iccp).toBeCloseTo((total + last.ifm) * 0.1, 1);
+    expect(Math.round(last.net)).toBe(1108);
+  });
+
+  it('la prime PEAK comptée : +393 € net en janvier et elle entre dans l\'IFM et les congés payés', () => {
+    const pays = missionPays(withPeak());
+    expect(Math.round(pays[1].net)).toBe(2839);
+    expect(Math.round(pays[2].net)).toBe(1190);
+    const feb = missionPays(withPeak('2027-02'));
+    expect(Math.round(feb[1].net)).toBe(2446);
+    expect(Math.round(feb[2].net)).toBe(1583);
+  });
+
+  it('la prime PEAK non comptée est affichée mais pas dans le net', () => {
+    const p = missionPays(mission)[1];
+    expect(p.peak).toEqual({ brut: 500, net: 393, count: false });
+    expect(Math.round(p.net)).toBe(2446);
+  });
+
+  it('le prélèvement à la source se retire du net prévu', () => {
+    const p = monthPay({ ...mission, rules: { pas: 2 } }, '2026-12');
+    expect(Math.round(p.net)).toBe(Math.round(3112.12 * 0.786 * 0.98));
+  });
+
+  it('le vrai bulletin de décembre remplace l\'estimation', () => {
+    const m = { ...mission, actual: { ...mission.actual, '2026-12': { brut: 3080, net: 2421.5 } } };
+    expect(missionPays(m)[1].net).toBe(2421.5);
   });
 
   it('donne les paies prévues pour le budget, puis zéro après la mission', () => {
     const ch = salaryChangesFrom(mission);
-    expect(ch[0]).toEqual({ from: '2026-12', amount: 2097 });
-    expect(ch[1]).toEqual({ from: '2027-01', amount: 2319 });
-    expect(ch.at(-1)).toEqual({ from: '2027-03', amount: 0 });
+    expect(ch).toEqual([{ from: '2026-12', amount: 2097 }, { from: '2027-01', amount: 2446 }, { from: '2027-02', amount: 1108 }, { from: '2027-03', amount: 0 }]);
   });
 });

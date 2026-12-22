@@ -115,7 +115,7 @@ describe('migration', () => {
       paid: {}, pots: [{ id: 'p', name: 'Voyage', pct: 30 }],
     };
     const s = migrate(v1);
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(5);
     expect(s.items.find((i) => i.cat === 'epargne')).toBeTruthy();
     expect(s.accounts[0].balance).toBe(900);
     expect(s.expenses[0].itemId).toBe('sorties');
@@ -211,7 +211,7 @@ describe('migration v2 → v3 (données déjà sur l\'iPhone)', () => {
     expect(s.expenses).toHaveLength(1);
     expect(s.scenarios).toEqual([]);
     // v4 : novembre est oublié, tout passe en décembre
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(5);
     expect(s.settings.startMonth).toBe('2026-12');
     expect(s.items.find((i) => i.id === 'hadrien').month).toBe('2026-12');
     expect(s.paid).toEqual({});

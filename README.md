@@ -25,6 +25,14 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.4
+
+- Ma paie : la nuit du 25 décembre et celle du 1er janvier sont comptées avec la règle des jours fériés (3h10 au taux de base, puis 6h15 majorées nuit + repos compensateur). Décembre : 16 nuits, environ 2 446 € net. La mission s'arrête le 2 janvier au matin.
+- Prime PEAK (500 € brut, environ 393 € net) : interrupteur pour la compter ou non, et choix du mois (janvier ou février). Comptée, elle entre aussi dans la fin de mission et les congés payés. Elle remplace l'ancienne « Prime Q4 ».
+- Réglages de paie : taux de prélèvement à la source, net/brut, IFM et congés payés.
+- « J'ai reçu mon bulletin » : saisir le vrai brut et le vrai net d'un mois remplace l'estimation.
+- Février (solde de tout compte) recalculé sur tout le brut de la mission : environ 1 108 € net sans la prime PEAK, 1 190 € avec.
+
 ## Nouveautés de la version 4.3
 
 - Écran « Ma paie » (touche la carte « Prochaine paie ») : tes nuits sont préremplies (vendredi au lundi, jusqu'au 2 janvier, sans le 25 décembre). Touche une nuit pour la retirer ou l'ajouter (jusqu'au 12 janvier, souplesse du contrat).

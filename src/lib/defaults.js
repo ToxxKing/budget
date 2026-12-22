@@ -2,7 +2,7 @@ import { dayKeyOf } from './dates';
 import { standardMonth } from './engine';
 import { salaryChangesFrom } from './paie';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /**
  * Taux réglementé par défaut du Livret A et du LDDS (en vigueur du 1er août 2026 au 31 janvier 2027).
@@ -52,7 +52,6 @@ export const realItems = () => ([
   { id: 'virement-epargne', name: 'Virement épargne', amount: 500, cat: 'epargne', rec: 'mensuel', from: '2026-12', day: 1 },
   { id: 'site-1', name: 'Site internet — tranche 1', amount: 300, cat: 'revenu', rec: 'ponctuel', month: '2026-12', day: null },
   { id: 'site-2', name: 'Site internet — tranche 2', amount: 300, cat: 'revenu', rec: 'ponctuel', month: '2027-01', day: null },
-  { id: 'prime-q4', name: 'Prime Q4 (bonus)', amount: 475, cat: 'revenu', rec: 'ponctuel', month: '2027-02', maybe: true, note: 'Pas promise : comptée seulement si elle tombe' },
 ]);
 /** Les paies prévues suivent toujours les nuits de la mission. */
 export const withPays = (settings) => (settings.mission ? { ...settings, salaryChanges: salaryChangesFrom(settings.mission) } : settings);
@@ -85,11 +84,18 @@ export const realExpenses = () => ([
   ['2026-12-17', null, 15.14, 'Yego'], ['2026-12-17', null, 21.9, 'NAV Paris'], ['2026-12-17', null, 17.7, 'Pathé Alésia'], ['2026-12-17', null, 9.9, 'SPM Paris'],
 ].map(([date, itemId, amount, note], i) => ({ id: `bourso-2612-${i}`, itemId, amount, note, date })));
 
+export const realMission = () => ({
+  start: '2026-11-09', end: '2027-01-02', flexEnd: '2027-01-12', days: [5, 6, 0, 1], off: [], extra: [],
+  actual: { '2026-11': { brut: 2667.14, net: 2096.6, nights: 14, sundays: 3 } },
+  peak: { brut: 500, payKey: '2027-01', count: false },
+  rules: {},
+});
+
 export const realSettings = () => withPays({
   salary: 2100, payDay: 10, startMonth: '2026-12',
-  // Mission d'intérim : nuits du vendredi au lundi, sauf le 25 décembre (écran « Ma paie »).
-  // Les paies prévues sont calculées à partir des nuits.
-  mission: { start: '2026-11-09', end: '2027-01-02', flexEnd: '2027-01-12', days: [5, 6, 0, 1], off: ['2026-12-25'], extra: [], actual: { '2026-11': { brut: 2667.14, net: 2096.6, nights: 14, sundays: 3 } } },
+  // Mission d'intérim : nuits du vendredi au lundi, 25 décembre et 1er janvier compris (écran « Ma paie »).
+  // Les paies prévues sont calculées à partir des nuits. Prime PEAK : à confirmer, pas comptée par défaut.
+  mission: realMission(),
 });
 
 export const defaultState = () => ({
@@ -166,6 +172,18 @@ export function migrate(input) {
       s.settings.startMonth = '2026-12';
       s.items = s.items.map((i) => (i.rec === 'ponctuel' && i.month === '2026-11' ? { ...i, month: '2026-12' } : i));
       s.paid = Object.fromEntries(Object.entries(s.paid || {}).filter(([k]) => !k.startsWith('2026-11:')));
+    }
+    s.version = 4;
+  }
+
+  if (s.version < 5) {
+    // v4.4 : la nuit du 25 décembre est travaillée (règle des jours fériés), la prime Q4 devient
+    // la prime PEAK de la mission (500 € brut, janvier ou février), réglages de paie modifiables.
+    const m = s.settings.mission;
+    if (m) {
+      s.settings.mission = { ...m, off: (m.off || []).filter((d) => d !== '2026-12-25'), peak: m.peak || { brut: 500, payKey: '2027-01', count: false }, rules: m.rules || {} };
+      s.settings.salaryChanges = salaryChangesFrom(s.settings.mission);
+      s.items = (s.items || []).filter((i) => i.id !== 'prime-q4');
     }
     s.version = SCHEMA_VERSION;
   }

@@ -33,7 +33,7 @@ export default function Home() {
   const nextPay = salaryAt(state, payKey);
   // Dernière paie prévue (fin de mission) : le dernier changement de salaire après la prochaine paie
   const changes = [...(state.settings.salaryChanges || [])].sort((a, b) => a.from.localeCompare(b.from));
-  const lastChange = changes.filter((c) => c.from > payKey).at(-1);
+  const lastChange = changes.filter((c) => c.from > payKey && c.amount > 0).at(-1);
 
   const hour = now.getHours();
   const hello = hour >= 18 || hour < 5 ? 'Bonsoir' : 'Salut';
@@ -105,10 +105,10 @@ export default function Home() {
         </button>
         {lastChange ? (
           <div className="rounded-[24px] bg-card p-4 min-h-[150px] flex flex-col">
-            <div className="text-[13px] font-bold text-muted">{lastChange.amount > 0 ? 'Fin de mission' : 'Plus de paie prévue'}</div>
+            <div className="text-[13px] font-bold text-muted">Fin de mission</div>
             <div className="num text-[26px] font-extrabold tracking-tight leading-tight text-lime">~{eur(lastChange.amount, 0)}</div>
             <div className="text-[13px] font-bold text-muted">en {monthName(lastChange.from).toLowerCase()}</div>
-            <div className="mt-auto text-[12.5px] font-semibold leading-snug text-muted">Dernière paie prévue pour l'instant</div>
+            <div className="mt-auto text-[12.5px] font-semibold leading-snug text-muted">Solde de tout compte, avec fin de mission et congés payés</div>
           </div>
         ) : (
           <button onClick={() => go('budget')} className="press rounded-[24px] bg-card p-4 min-h-[150px] flex flex-col text-left">

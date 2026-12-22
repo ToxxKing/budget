@@ -62,9 +62,6 @@ export default function Analyses() {
     return { key: k, spent: SPEND_CATS.reduce((a, c) => a + (b[c] || 0), 0), income: snap ? snap.income : planMonth(state, k).income, current: k === key };
   });
 
-  // Enveloppes du mois
-  const envelopes = plan.envelopes.map((e) => ({ ...e, spent: expensesOf(state, key, e.item.id).reduce((a, x) => a + x.amount, 0) }));
-
   // Plus grosses dépenses du mois, regroupées par libellé
   const groups = new Map();
   for (const e of expensesOf(state, key)) {
@@ -107,23 +104,6 @@ export default function Analyses() {
         <>
           <SectionTitle right="réel / prévu">Prévu vs réel</SectionTitle>
           <section className="card p-4 mb-5"><CompareBars rows={compare} /></section>
-        </>
-      )}
-
-      {envelopes.length > 0 && (
-        <>
-          <SectionTitle>Enveloppes</SectionTitle>
-          <section className="card p-4 mb-5 space-y-3.5">
-            {envelopes.map((e) => (
-              <div key={e.item.id}>
-                <div className="flex items-baseline justify-between text-[14px] mb-1.5 gap-2">
-                  <span className="truncate">{e.item.name}</span>
-                  <span className="num whitespace-nowrap"><span className={`font-semibold ${e.spent > e.budget ? 'text-bad' : ''}`}>{eur(e.spent, 0)}</span><span className="text-faint"> / {eur(e.budget, 0)}</span></span>
-                </div>
-                <Bar value={e.spent} max={e.budget} color={CATS[e.item.cat].color} />
-              </div>
-            ))}
-          </section>
         </>
       )}
 

@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { Landmark, SlidersHorizontal, Check, ChevronLeft, ChevronRight, Lock, Unlock, CloudUpload, Smartphone, X, Flame, Settings as Gear, PieChart as ChartPie, PiggyBank, ChevronRight as Go, Plus, Pencil } from 'lucide-react';
+import { Landmark, SlidersHorizontal, Check, ChevronLeft, ChevronRight, Lock, Unlock, CloudUpload, Smartphone, X, Settings as Gear, PieChart as ChartPie, PiggyBank, ChevronRight as Go, Plus, Pencil } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { CATS } from '../lib/defaults';
 import { eur } from '../lib/format';
 import { addMonths, clampKey, daysInMonth, formatDay, monthLabel, todayKey, monthName } from '../lib/dates';
-import { canClose, dueInfo, forecastMonth, isEnvelope, lastClosedMonth, paidKey, planMonth, streakDays, weekEnvelope, expensesOf, salaryAt } from '../lib/engine';
+import { canClose, dueInfo, forecastMonth, lastClosedMonth, paidKey, planMonth, salaryAt } from '../lib/engine';
 import { missionPays } from '../lib/paie';
 import { isIOS, isStandalone } from '../lib/storage';
-import { Bar, SwipeRow } from '../components/ui';
+import { SwipeRow } from '../components/ui';
 import { AnimatedNumber, TiltCard, Ring } from '../components/motion';
 import { confetti, confettiFrom } from '../lib/fx';
 
@@ -37,14 +37,6 @@ export default function Depenses() {
   const snap = state.months[key];
   const isCurrent = key === tKey;
   const live = isCurrent && !snap;
-  const envelopes = state.items.filter(isEnvelope);
-  const streak = live ? streakDays(state, now) : 0;
-
-  // « Où j'en suis » : ce qu'il reste à dépenser cette semaine, et par jour jusqu'à dimanche
-  const weeks = envelopes.map((env) => ({ env, w: weekEnvelope(state, env, now) }));
-  const weekLeft = weeks.reduce((a, x) => a + x.w.remaining, 0);
-  const daysLeft = weeks[0] ? weeks[0].w.endDay - now.getDate() + 1 : 1;
-  const perDay = Math.max(0, weekLeft) / Math.max(1, daysLeft);
   const monthDaysLeft = daysInMonth(key) - now.getDate();
 
   // Bannières
@@ -170,13 +162,6 @@ export default function Depenses() {
         )}
       </section>
 
-      {live && streak > 0 && (
-        <div className="mb-3 flex items-center gap-3 rounded-2xl border border-[#ffc24b]/25 bg-[#ffc24b]/[.07] px-4 py-3">
-          <Flame size={22} className="flicker text-[#ffc24b] shrink-0" fill="#ffc24b" fillOpacity={0.25} />
-          <div className="flex-1 text-[14px]"><span className="font-semibold"><AnimatedNumber value={streak} format={(v) => `${Math.round(v)} jour${Math.round(v) > 1 ? 's' : ''}`} /> dans les clous</span> <span className="text-muted">sur tes enveloppes</span></div>
-        </div>
-      )}
-
       {/* Échéances */}
       <section className="mb-3">
         <div className="flex items-end justify-between mb-2 mt-4">
@@ -218,27 +203,6 @@ export default function Depenses() {
 
       {dues.length > 0 && !snap && <p className="-mt-1 mb-3 px-1 text-[12px] text-faint">Touche le rond quand c'est payé, touche la ligne pour la modifier.</p>}
 
-      {/* Enveloppes du mois */}
-      {plan.envelopes.length > 0 && (
-        <section className="mb-3">
-          <h2 className="text-[20px] font-bold tracking-tight mb-2 mt-4">Mes enveloppes</h2>
-          <div className="card divide-y divide-line overflow-hidden">
-            {plan.envelopes.map(({ item: it, budget }) => {
-              const spent = expensesOf(state, key, it.id).reduce((a, e) => a + e.amount, 0);
-              return (
-                <button key={it.id} onClick={() => editLine(it)} disabled={!!snap} aria-label={`Modifier ${it.name}`} className="row-press w-full min-h-[64px] flex items-center gap-2 pl-4 pr-3 py-2.5 text-left active:bg-card2 disabled:active:bg-transparent">
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline justify-between gap-2 mb-1.5"><span className="text-[15px] truncate">{it.name}</span><span className="num text-[13px] text-muted shrink-0"><b className="text-fg">{eur(spent)}</b> / {eur(budget)}</span></span>
-                    <Bar value={spent} max={budget} color={CATS[it.cat].color} height={6} />
-                  </span>
-                  {!snap && <Go size={17} className="text-faint shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
       {/* Dépenses récentes */}
       {recent.length > 0 && (
         <section className="mb-3">
@@ -254,7 +218,7 @@ export default function Depenses() {
                   onDelete={() => { const prev = e; update((s) => ({ ...s, expenses: s.expenses.filter((x) => x.id !== e.id) })); notify('Dépense supprimée', 'info', { label: 'Annuler', run: () => update((s) => ({ ...s, expenses: [...s.expenses, prev] })) }); }}>
                   <div className="flex items-center gap-3 px-4 min-h-[56px]">
                     <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: CATS[it?.cat || 'autre'].color }} />
-                    <div className="min-w-0 flex-1"><div className="text-[15px] truncate">{e.note || it?.name || 'Hors budget'}</div><div className="text-[12px] text-faint">{formatDay(e.date)} · {short(it?.name || 'Hors budget')}</div></div>
+                    <div className="min-w-0 flex-1"><div className="text-[15px] truncate">{e.note || it?.name || 'Dépense'}</div><div className="text-[12px] text-faint">{formatDay(e.date)}{it && e.note ? ` · ${short(it.name)}` : ''}</div></div>
                     <div className="num font-semibold">−{eur(e.amount)}</div>
                   </div>
                 </SwipeRow>

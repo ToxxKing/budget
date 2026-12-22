@@ -120,7 +120,7 @@ export default function Settings() {
       <section className="card divide-y divide-line overflow-hidden mb-2">
         <Row icon={Landmark} label="Importer un relevé bancaire" sub={`Fichier CSV ou OFX de ta banque${Object.keys(state.importRules || {}).length ? ` · ${Object.keys(state.importRules).length} règle${Object.keys(state.importRules).length > 1 ? 's' : ''} apprise${Object.keys(state.importRules).length > 1 ? 's' : ''}` : ''}`} onClick={() => openSheet('bank')} />
       </section>
-      <p className="mb-5 px-1 text-[12px] text-faint">Tes dépenses sont rangées automatiquement dans tes enveloppes, et tes prélèvements cochent les charges fixes. Rien n'est envoyé à un serveur.</p>
+      <p className="mb-5 px-1 text-[12px] text-faint">Tes dépenses sont ajoutées automatiquement, et tes prélèvements cochent les charges fixes. Rien n'est envoyé à un serveur.</p>
 
       {/* Sauvegarde */}
       <div className="label mb-2 px-1">Sauvegarde</div>
@@ -167,7 +167,7 @@ export default function Settings() {
       <section className="card overflow-hidden mb-5">
         <Row icon={RotateCcw} label="Réinitialiser" sub="Revenir aux données de départ" danger onClick={() => setPanel('reset')} />
       </section>
-      <p className="px-1 text-[12px] text-faint">Budget · version 4.5 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
+      <p className="px-1 text-[12px] text-faint">Budget · version 4.6 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
 
       <Sheet open={panel === 'import'} onClose={() => setPanel(null)} title="Restaurer">
         {err ? (

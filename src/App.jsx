@@ -2,7 +2,6 @@ import { Home as HomeIcon, Target, ReceiptText, User, Plus, PartyPopper, Check, 
 import { Celebration } from './components/celebration';
 import { StoreProvider, useApp } from './lib/store';
 import { AllSheets } from './components/sheets';
-import { isEnvelope } from './lib/engine';
 import Home from './tabs/Home';
 import Budget from './tabs/Budget';
 import Savings from './tabs/Savings';
@@ -55,7 +54,7 @@ function Shell() {
             if (t.id === 'add') {
               return (
                 <div key="add" className="grid place-items-center">
-                  <button onClick={() => openSheet('expense', { itemId: state.meta.lastItemId ?? state.items.find(isEnvelope)?.id })} aria-label="Ajouter une dépense"
+                  <button onClick={() => openSheet('expense')} aria-label="Ajouter une dépense"
                     className="add-btn press -mt-5 h-[58px] w-[58px] rounded-[20px] grid place-items-center text-lime-ink">
                     <Plus size={30} strokeWidth={2.8} />
                   </button>

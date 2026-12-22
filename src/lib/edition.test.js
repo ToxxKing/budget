@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { defaultState, migrate } from './defaults';
-import { editItem, forecastMonth, planMonth, salaryAt, shownAmount, standardMonth } from './engine';
+import { editItem, expenseTarget, forecastMonth, planMonth, salaryAt, shownAmount, standardMonth } from './engine';
 import { mergePays, setSalaryAt } from './paie';
 
 const line = (s, id) => s.items.find((i) => i.id === id);
@@ -67,5 +67,17 @@ describe('paie saisie depuis Dépenses', () => {
     const after = mergePays(s.salaryChanges, settings.mission);
     expect(after.filter((c) => c.from === '2027-03')).toEqual([{ from: '2027-03', amount: 1800, manual: true }]);
     expect(after.filter((c) => c.from < '2027-03')).toEqual(settings.salaryChanges.filter((c) => c.from < '2027-03'));
+  });
+});
+
+describe('dépense saisie sans choisir d\'enveloppe', () => {
+  it('utilise l\'argent prévu en vie courante quand il existe ce mois-là', () => {
+    const s = defaultState();
+    expect(expenseTarget(s, '2026-12-22')).toBe(null);
+    expect(expenseTarget(s, '2027-01-05')).toBe('perso');
+    const spend = (amount) => ({ ...s, expenses: [...s.expenses, { id: 'x', itemId: expenseTarget(s, '2027-01-05'), amount, note: '', date: '2027-01-05' }] });
+    const free = (st) => forecastMonth(st, '2027-01').saved;
+    expect(free(spend(100))).toBe(free(s)); // dans les 150 € prévus
+    expect(free(spend(170))).toBe(free(s) - 20); // seul le dépassement compte
   });
 });

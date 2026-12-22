@@ -5,7 +5,7 @@ import { CATS, CAT_ORDER } from '../lib/defaults';
 import { CAT_ICONS } from '../components/icons';
 import { eur, parseAmount, toInput } from '../lib/format';
 import { clampKey, monthLabel, monthShort, todayKey, addMonths } from '../lib/dates';
-import { expensesOf, firstOpenMonth, isEnvelope, itemApplies, paidKey, planMonth, salaryAt } from '../lib/engine';
+import { amountAt, expensesOf, firstOpenMonth, isEnvelope, itemApplies, paidKey, planMonth, salaryAt } from '../lib/engine';
 import { Bar, CatIcon, SwipeRow } from '../components/ui';
 import { AnimatedNumber } from '../components/motion';
 
@@ -25,8 +25,9 @@ function AmountEditor({ value, onChange, label }) {
   );
 }
 
-function subtitle(it) {
+function subtitle(it, key) {
   const parts = [];
+  if (amountAt(it, key) !== it.amount) parts.push(`${eur(amountAt(it, key))} en ${monthShort(key)}`);
   if (it.rec === 'ponctuel') parts.push(monthLabel(it.month));
   else {
     parts.push('Chaque mois');
@@ -93,7 +94,7 @@ export default function Budget() {
         {CAT_ORDER.map((c) => {
           const items = state.items.filter((i) => i.cat === c);
           const active = items.filter((i) => itemApplies(i, key));
-          const total = active.reduce((a, i) => a + i.amount, 0) + (c === 'revenu' ? salary : 0);
+          const total = active.reduce((a, i) => a + amountAt(i, key), 0) + (c === 'revenu' ? salary : 0);
           const on = open[c];
           return (
             <section key={c} className="card overflow-hidden">
@@ -132,7 +133,7 @@ export default function Budget() {
                           <div className="flex items-center gap-2 min-h-[44px]">
                             <div className="min-w-0 flex-1">
                               <div className="text-[15px] truncate flex items-center gap-1.5">{it.name}{paid && <Check size={14} strokeWidth={3} className="text-good shrink-0" aria-label="payé ce mois" />}</div>
-                              <div className="text-[12px] text-faint truncate">{subtitle(it)}</div>
+                              <div className="text-[12px] text-faint truncate">{subtitle(it, key)}</div>
                             </div>
                             <AmountEditor value={it.amount} onChange={(v) => setAmount(it, v)} label={it.name} />
                           </div>

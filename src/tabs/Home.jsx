@@ -104,12 +104,12 @@ export default function Home() {
           <div className="mt-auto text-[12.5px] font-semibold leading-snug">Touche pour voir le calcul et cocher tes nuits</div>
         </button>
         {lastChange ? (
-          <div className="rounded-[24px] bg-card p-4 min-h-[150px] flex flex-col">
+          <button onClick={() => go('paie')} className="press rounded-[24px] bg-card p-4 min-h-[150px] flex flex-col text-left">
             <div className="text-[13px] font-bold text-muted">Fin de mission</div>
             <div className="num text-[26px] font-extrabold tracking-tight leading-tight text-lime">~{eur(lastChange.amount, 0)}</div>
             <div className="text-[13px] font-bold text-muted">en {monthName(lastChange.from).toLowerCase()}</div>
             <div className="mt-auto text-[12.5px] font-semibold leading-snug text-muted">Solde de tout compte, avec fin de mission et congés payés</div>
-          </div>
+          </button>
         ) : (
           <button onClick={() => go('budget')} className="press rounded-[24px] bg-card p-4 min-h-[150px] flex flex-col text-left">
             <div className="text-[13px] font-bold text-muted">Ce mois-ci</div>

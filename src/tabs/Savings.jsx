@@ -61,7 +61,7 @@ export default function Savings() {
 
       {/* Virement épargne de ce mois */}
       {futureSaving ? (
-        <button onClick={() => go('budget')} className="w-full card p-4 mb-5 flex items-center gap-3 text-left">
+        <button onClick={() => openSheet('item', futureSaving)} className="w-full card p-4 mb-5 flex items-center gap-3 text-left">
           <CatIcon icon={PiggyBank} color={CATS.epargne.color} />
           <div className="flex-1 min-w-0"><div className="text-[15px] font-semibold">{futureSaving.name}</div><div className="text-[13px] text-muted">Démarre en {monthLabel(futureSaving.from).toLowerCase()}, puis chaque mois</div></div>
           <div className="num text-[18px] font-bold" style={{ color: CATS.epargne.color }}>{eur(futureSaving.amount)}</div>
@@ -77,7 +77,7 @@ export default function Savings() {
             <div className="num text-[18px] font-bold" style={{ color: CATS.epargne.color }}>{eur(curPlan.savingsLine)}</div>
           </div>
           <div className="mt-3 text-[13px] text-muted">
-            + ce qui reste de libre en fin de mois ({eur(Math.max(0, curPlan.free), 0)} prévus). Modifie le montant dans <button onClick={() => go('budget')} className="text-accent font-medium">Budget</button>.
+            + ce qui reste de libre en fin de mois ({eur(Math.max(0, curPlan.free), 0)} prévus). <button onClick={() => openSheet('item', { ...savingsLines[0], monthKey: curKey })} className="text-accent font-medium">Modifier le virement</button>
           </div>
         </section>
       ) : (

@@ -275,6 +275,15 @@ export function goalPlan(state, { target, deadline, have = 0 }) {
   return { months, perMonth, share: capacity > 0 ? perMonth / capacity : Infinity, feasible: perMonth <= capacity, capacity, from };
 }
 
+/**
+ * Ligne « vie courante » mensuelle qui paie une dépense saisie à cette date, ou null.
+ * L'appli ne demande plus d'enveloppe : sans ce rattachement, la dépense s'ajouterait à l'argent déjà prévu pour elle.
+ */
+export function expenseTarget(state, date) {
+  const list = state.items.filter((i) => i.cat === 'vie' && i.rec === 'mensuel' && itemApplies(i, date.slice(0, 7)));
+  return (list.find((i) => i.id === state.meta?.lastItemId) || list[0])?.id ?? null;
+}
+
 /* ---------- Enveloppes hebdo ---------- */
 export function weekEnvelope(state, item, now = new Date()) {
   const key = monthKeyOf(now);

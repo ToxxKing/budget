@@ -5,8 +5,8 @@ import { CATS, CAT_ORDER } from '../lib/defaults';
 import { CAT_ICONS } from '../components/icons';
 import { eur, parseAmount, toInput } from '../lib/format';
 import { clampKey, monthLabel, monthShort, todayKey, addMonths } from '../lib/dates';
-import { amountAt, expensesOf, firstOpenMonth, isEnvelope, itemApplies, paidKey, planMonth, salaryAt } from '../lib/engine';
-import { Bar, CatIcon, SwipeRow } from '../components/ui';
+import { amountAt, firstOpenMonth, isEnvelope, itemApplies, paidKey, planMonth, salaryAt } from '../lib/engine';
+import { CatIcon, SwipeRow } from '../components/ui';
 import { AnimatedNumber } from '../components/motion';
 
 /** Montant modifiable sur place : − / champ / +. Le changement est enregistré tout de suite. */
@@ -35,8 +35,7 @@ function subtitle(it, key) {
     if (it.until) parts.push(`jusqu'à ${monthShort(it.until)}`);
   }
   if (it.maybe) parts.push('à vérifier, pas compté');
-  if (isEnvelope(it)) parts.push(it.rollover === 'next' ? 'reste reporté' : 'reste épargné');
-  else if (it.day) parts.push(`le ${it.day}`);
+  if (it.day) parts.push(`le ${it.day}`);
   return parts.join(' · ');
 }
 
@@ -124,8 +123,6 @@ export default function Budget() {
                   {items.map((it) => {
                     const env = isEnvelope(it);
                     const applies = itemApplies(it, key);
-                    const spent = env ? expensesOf(state, key, it.id).reduce((a, e) => a + e.amount, 0) : 0;
-                    const budget = env ? plan.envelopes.find((e) => e.item.id === it.id)?.budget ?? it.amount : 0;
                     const paid = !env && applies && state.paid[paidKey(key, it.id)];
                     return (
                       <SwipeRow key={it.id} onTap={() => openSheet('item', it)} onDelete={() => del(it)}>
@@ -137,12 +134,6 @@ export default function Budget() {
                             </div>
                             <AmountEditor value={it.amount} onChange={(v) => setAmount(it, v)} label={it.name} />
                           </div>
-                          {env && applies && (
-                            <div className="mt-1.5">
-                              <Bar value={spent} max={budget} color={CATS[it.cat].color} height={6} />
-                              <div className="num mt-1 text-[11px] text-faint flex justify-between"><span>{eur(spent, 0)} dépensés ce mois</span><span className={spent > budget ? 'text-bad' : ''}>{spent > budget ? `${eur(spent - budget, 0)} de trop` : `reste ${eur(budget - spent, 0)}`}</span></div>
-                            </div>
-                          )}
                         </div>
                       </SwipeRow>
                     );

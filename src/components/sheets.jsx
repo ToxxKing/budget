@@ -5,7 +5,7 @@ import { CATS, CAT_ORDER, LIVRET_A_RATE } from '../lib/defaults';
 import { CAT_ICONS } from './icons';
 import { eur, parseAmount, toInput, uid } from '../lib/format';
 import { formatDay, monthLabel, monthName, monthRange, todayDayKey, todayKey } from '../lib/dates';
-import { buildClosing, editItem, shownAmount, salaryAt, isEnvelope, itemApplies, shares, weekEnvelope } from '../lib/engine';
+import { buildClosing, editItem, shownAmount, salaryAt, isEnvelope, itemApplies, shares, expenseTarget } from '../lib/engine';
 import { setSalaryAt } from '../lib/paie';
 import { confetti, confettiFrom } from '../lib/fx';
 import { AnimatedNumber } from './motion';
@@ -42,8 +42,6 @@ export function ExpenseSheet() {
   // Ouverte depuis la liste complète : on y revient, avec les mêmes filtres.
   const closeSheet = () => (sheet?.data?.back ? openSheet('expenses', sheet.data.back) : close());
   const editing = sheet?.data?.expense || null;
-  const envelopes = state.items.filter((i) => isEnvelope(i) && itemApplies(i, todayKey()));
-  const [itemId, setItemId] = useState('');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [date, setDate] = useState(todayDayKey());
@@ -51,25 +49,19 @@ export function ExpenseSheet() {
   useEffect(() => {
     if (!open) return;
     if (editing) {
-      setItemId(editing.itemId ?? 'autre'); setAmount(toInput(editing.amount)); setNote(editing.note || ''); setDate(editing.date);
+      setAmount(toInput(editing.amount)); setNote(editing.note || ''); setDate(editing.date);
     } else {
-      const want = sheet.data.itemId;
-      setItemId(want && envelopes.some((e) => e.id === want) ? want : 'autre'); setAmount(''); setNote(''); setDate(todayDayKey());
+      setAmount(''); setNote(''); setDate(todayDayKey());
     }
   }, [open]); // eslint-disable-line
   const val = parseAmount(amount);
-  const choices = [{ id: 'autre', name: 'Autre dépense', cat: 'autre' }, ...envelopes];
-  const env = state.items.find((i) => i.id === itemId);
-  const week = env && isEnvelope(env) ? weekEnvelope(state, env) : null;
-  const before = week ? week.remaining + (editing && editing.itemId === itemId ? editing.amount : 0) : null;
-  const after = before != null ? before - val : null;
 
   // Raccourcis : combinaisons note + montant déjà saisies, les plus fréquentes d'abord
   const shortcuts = useMemo(() => {
     const m = new Map();
     for (const e of state.expenses) {
       if (!e.note) continue;
-      const k = `${e.itemId}|${e.note.toLowerCase()}|${e.amount}`;
+      const k = `${e.note.toLowerCase()}|${e.amount}`;
       const cur = m.get(k) || { ...e, n: 0 };
       cur.n += 1; if (e.date > cur.date) cur.date = e.date;
       m.set(k, cur);
@@ -94,7 +86,9 @@ export function ExpenseSheet() {
   const save = (ev) => {
     ev?.preventDefault?.();
     if (!val) return;
-    const data = { itemId: itemId === 'autre' ? null : itemId, amount: val, note: note.trim(), date };
+    // L'argent prévu pour la vie courante sert en premier. Une dépense modifiée garde son rattachement si sa date ne change pas.
+    const auto = !editing || (date !== editing.date && (editing.itemId ?? null) === expenseTarget(state, editing.date));
+    const data = { itemId: auto ? expenseTarget(state, date) : editing.itemId ?? null, amount: val, note: note.trim(), date };
     if (editing) {
       update((s) => ({ ...s, expenses: s.expenses.map((x) => (x.id === editing.id ? { ...x, ...data } : x)) }));
       notify('Dépense modifiée', 'good');
@@ -102,10 +96,9 @@ export function ExpenseSheet() {
       return;
     }
     const id = uid();
-    update((s) => ({ ...s, expenses: [...s.expenses, { id, ...data }], meta: { ...s.meta, lastItemId: data.itemId ?? 'autre' } }));
-    if (after != null && after >= 0) confettiFrom(ev?.currentTarget || document.activeElement, { count: 22, power: 0.8 });
-    notify(after == null ? `−${eur(val)} hors budget` : after >= 0 ? `Noté ! Il reste ${eur(after, 0)} cette semaine` : `Noté, ${eur(-after, 0)} de trop cette semaine`,
-      after == null ? 'info' : after >= 0 ? 'good' : 'bad',
+    update((s) => ({ ...s, expenses: [...s.expenses, { id, ...data }] }));
+    confettiFrom(ev?.currentTarget || document.activeElement, { count: 22, power: 0.8 });
+    notify(`Noté : −${eur(val)}`, 'good',
       { label: 'Annuler', run: () => { update((s) => ({ ...s, expenses: s.expenses.filter((x) => x.id !== id) })); notify('Dépense annulée'); } });
     closeSheet();
   };
@@ -114,36 +107,14 @@ export function ExpenseSheet() {
     closeSheet();
   };
   const yesterday = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return todayDayKey(d); })();
-  const color = CATS[env?.cat || 'autre'].color;
 
   return (
     <Sheet open={open} onClose={closeSheet} title={editing ? 'Modifier la dépense' : 'Nouvelle dépense'}>
       <form onSubmit={save}>
-        {/* Enveloppes */}
-        <div className="-mx-4 px-4 flex gap-2 overflow-x-auto no-scrollbar pb-1" role="radiogroup" aria-label="Enveloppe">
-          {choices.map((c) => {
-            const on = itemId === c.id;
-            const col = CATS[c.cat].color;
-            return (
-              <button type="button" key={c.id} role="radio" aria-checked={on} onClick={() => setItemId(c.id)}
-                className="press shrink-0 min-h-[44px] rounded-full px-4 text-[14px] font-semibold whitespace-nowrap border transition-colors"
-                style={on ? { background: col, borderColor: col, color: '#0b0b12' } : { borderColor: 'var(--line)', background: 'var(--card2)', color: 'var(--muted)' }}>
-                {c.name.split(' & ')[0]}
-              </button>
-            );
-          })}
-        </div>
-
         {/* Montant */}
         <div className="pt-5 pb-3 text-center">
           <div key={bump} className="num text-[56px] font-extrabold leading-none tracking-tight pop" style={{ animationDuration: '.25s' }} aria-live="polite">
             {amount ? amount : <span className="text-faint">0</span>}<span className="text-muted text-[36px] ml-1">€</span>
-          </div>
-          <div className="mt-2 h-5 text-[14px] num">
-            {before != null && (val ? (
-              <span className={after >= 0 ? 'text-good' : 'text-bad'}>{after >= 0 ? `Il restera ${eur(after, 0)} cette semaine` : `${eur(-after, 0)} au-dessus de la semaine`}</span>
-            ) : <span className="text-muted">Il te reste <b style={{ color }}>{eur(before, 0)}</b> cette semaine</span>)}
-            {before == null && <span className="text-muted">Dépense hors enveloppe</span>}
           </div>
         </div>
 
@@ -151,7 +122,7 @@ export function ExpenseSheet() {
         {!editing && shortcuts.length > 0 && (
           <div className="-mx-4 px-4 mb-3 flex gap-2 overflow-x-auto no-scrollbar">
             {shortcuts.map((sc) => (
-              <button type="button" key={`${sc.itemId}-${sc.note}-${sc.amount}`} onClick={() => { setItemId(sc.itemId ?? 'autre'); setNote(sc.note); setAmount(toInput(sc.amount)); setBump((b) => b + 1); }}
+              <button type="button" key={`${sc.note}-${sc.amount}`} onClick={() => { setNote(sc.note); setAmount(toInput(sc.amount)); setBump((b) => b + 1); }}
                 className="press shrink-0 min-h-[40px] rounded-xl bg-card2 border border-line px-3 text-[13px] whitespace-nowrap">
                 {sc.note} <span className="num text-muted">{eur(sc.amount)}</span>
               </button>
@@ -188,30 +159,27 @@ export function ExpenseSheet() {
   );
 }
 
-/* ---------- Toutes les dépenses (recherche + filtres) ---------- */
+/* ---------- Toutes les dépenses (recherche + mois) ---------- */
 export function ExpensesListSheet() {
   const { state, updateUndoable, sheet, closeSheet, openSheet } = useApp();
   const open = sheet?.type === 'expenses';
   const [q, setQ] = useState('');
-  const [filter, setFilter] = useState('all');
   const [month, setMonth] = useState('');
-  useEffect(() => { if (open) { setQ(sheet.data.q || ''); setFilter(sheet.data.filter || 'all'); setMonth(sheet.data.month || ''); } }, [open]); // eslint-disable-line
+  useEffect(() => { if (open) { setQ(sheet.data.q || ''); setMonth(sheet.data.month || ''); } }, [open]); // eslint-disable-line
   const items = new Map(state.items.map((i) => [i.id, i]));
   const months = [...new Set(state.expenses.map((e) => e.date.slice(0, 7)))].sort().reverse();
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return state.expenses
-      .filter((e) => (filter === 'all' ? true : filter === 'autre' ? !items.get(e.itemId) : e.itemId === filter))
       .filter((e) => (month ? e.date.slice(0, 7) === month : true))
       .filter((e) => {
         if (!needle) return true;
-        const name = items.get(e.itemId)?.name || 'Hors budget';
+        const name = items.get(e.itemId)?.name || '';
         return `${e.note} ${name} ${e.amount}`.toLowerCase().includes(needle);
       })
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [state.expenses, q, filter, month]); // eslint-disable-line
+  }, [state.expenses, q, month]); // eslint-disable-line
   const total = list.reduce((a, e) => a + e.amount, 0);
-  const chips = [{ id: 'all', name: 'Toutes' }, ...state.items.filter(isEnvelope), { id: 'autre', name: 'Hors budget' }];
   const del = (e) => updateUndoable((s) => ({ ...s, expenses: s.expenses.filter((x) => x.id !== e.id) }), 'Dépense supprimée');
   // Regroupement par jour
   const groups = [];
@@ -221,11 +189,6 @@ export function ExpensesListSheet() {
       <div className="relative mb-3">
         <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
         <input id="exp-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher une note, un montant…" className="input w-full !pl-10" />
-      </div>
-      <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto pb-1 px-4 no-scrollbar">
-        {chips.map((c) => (
-          <button key={c.id} onClick={() => setFilter(c.id)} className={`tap shrink-0 rounded-full px-4 text-[14px] border whitespace-nowrap ${filter === c.id ? 'bg-fg text-bg border-fg font-semibold' : 'bg-card2 border-line text-muted'}`}>{c.name.split(' & ')[0]}</button>
-        ))}
       </div>
       <div className="mb-3 grid grid-cols-[1fr_auto] gap-2 items-center">
         <MonthSelect id="exp-month" value={month} onChange={(v) => setMonth(v || '')} months={months} labelFn={monthLabel} allowEmpty emptyLabel="Tous les mois" />
@@ -241,12 +204,12 @@ export function ExpensesListSheet() {
               const it = items.get(e.itemId);
               const cat = it?.cat || 'autre';
               return (
-                <SwipeRow key={e.id} onTap={() => openSheet('expense', { expense: e, back: { q, filter, month } })} onDelete={() => del(e)}>
+                <SwipeRow key={e.id} onTap={() => openSheet('expense', { expense: e, back: { q, month } })} onDelete={() => del(e)}>
                   <div className="flex items-center gap-3 px-4 min-h-[56px]">
                     <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: CATS[cat].color }} />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[15px] truncate">{e.note || it?.name || 'Hors budget'}</div>
-                      <div className="text-[12px] text-faint truncate">{it?.name || 'Hors budget'}</div>
+                      <div className="text-[15px] truncate">{e.note || it?.name || 'Dépense'}</div>
+                      {it && e.note && <div className="text-[12px] text-faint truncate">{it.name}</div>}
                     </div>
                     <div className="num font-semibold">−{eur(e.amount)}</div>
                   </div>
@@ -350,7 +313,7 @@ export function ItemSheet() {
         )
   );
   const dayField = (
-    env ? (
+    env ? item?.rollover === 'next' && (
           <Field label="Ce qui n'est pas dépensé" hint={f.rollover === 'next' ? 'Le reste passe sur la semaine suivante, puis sur le mois suivant à la clôture.' : 'Le reste part en épargne à la clôture du mois.'}>
             <Segmented value={f.rollover} onChange={(v) => setF({ ...f, rollover: v })} options={[{ value: 'save', label: "Vers l'épargne" }, { value: 'next', label: 'Reporter' }]} />
           </Field>
@@ -553,16 +516,6 @@ export function CloseSheet() {
         <div className="flex justify-between px-4 py-3"><span className="text-muted">Dépenses</span><span className="num font-semibold">{eur(snap.spent)}</span></div>
         {snap.carryOut > 0 && <div className="flex justify-between px-4 py-3"><span className="text-muted">Reporté au mois suivant</span><span className="num font-semibold">{eur(snap.carryOut)}</span></div>}
       </div>
-      {snap.envelopes.length > 0 && (
-        <div className="card divide-y divide-line mb-4">
-          {snap.envelopes.map((e) => (
-            <div key={e.id} className="px-4 py-3 flex items-center justify-between gap-2">
-              <div className="min-w-0"><div className="text-[15px] truncate">{names.get(e.id)?.name}</div><div className="num text-[12px] text-faint">{eur(e.spent)} / {eur(e.budget)}</div></div>
-              <div className={`num text-[14px] font-semibold ${e.unspent < 0 ? 'text-bad' : 'text-good'}`}>{e.unspent >= 0 ? `+${eur(e.unspent)}` : eur(e.unspent)}<span className="block text-[11px] text-faint font-normal text-right">{e.rollover === 'next' ? 'reporté' : 'épargne'}</span></div>
-            </div>
-          ))}
-        </div>
-      )}
       {unpaid.length > 0 && (
         <div className="mb-4 rounded-2xl border border-warn/30 bg-warn/10 p-4">
           <div className="text-[14px] text-warn font-semibold mb-1">{unpaid.length} échéance{unpaid.length > 1 ? 's' : ''} non cochée{unpaid.length > 1 ? 's' : ''}</div>

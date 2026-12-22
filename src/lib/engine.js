@@ -463,13 +463,26 @@ export function currentKey(state, now = new Date()) {
 }
 
 /**
- * Argent gardé chaque mois de cur à until (inclus), cumulé.
+ * Ce qui reste des mois suivis avant cur : réel s'ils sont clôturés, sinon prévu corrigé par le réel.
+ * Sans lui, l'argent gardé en décembre disparaîtrait des calculs le 1er janvier.
+ */
+export function leftoverBefore(state, cur) {
+  let total = 0;
+  for (let k = state.settings.startMonth, guard = 0; k < cur && guard < 600; k = addMonths(k, 1), guard++) {
+    total += forecastMonth(state, k).saved;
+  }
+  return round2(total);
+}
+
+/**
+ * Argent gardé chaque mois de cur à until (inclus), cumulé, en partant de ce qui reste des mois d'avant s'il y a des projets.
  * Mois en cours : prévu corrigé par le réel (forecastMonth). Mois suivants : prévu.
  * extra = { [mois]: montant } dépenses hypothétiques en plus.
  */
 export function cashPlan(state, cur, until, extra = {}, { free = false } = {}) {
   const out = [];
-  let cum = 0;
+  // Sans projet (free), le reste d'un mois part en épargne : on ne le propose pas à dépenser.
+  let cum = free ? 0 : leftoverBefore(state, cur);
   for (let k = cur, guard = 0; k <= until && guard < 120; k = addMonths(k, 1), guard++) {
     const m = k === cur ? forecastMonth(state, k) : planMonth(state, k);
     const saved = (free ? m.free : m.saved) - (extra[k] || 0);

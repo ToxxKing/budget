@@ -25,6 +25,9 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.7
+- Au changement de mois, « Tu peux dépenser », les projets et « Je peux me l'acheter ? » gardent ce qui reste des mois précédents, clôturés ou non, tant qu'il y a des projets à payer.
+
 ## Nouveautés de la version 4.6
 - Les enveloppes ne sont plus affichées (Dépenses, saisie, Analyses, clôture). Rien n'est supprimé : leurs lignes restent dans « Mon budget détaillé » et comptent toujours dans les calculs.
 - Une dépense saisie utilise d'abord l'argent prévu en « Vie courante » pour son mois, sans rien demander.

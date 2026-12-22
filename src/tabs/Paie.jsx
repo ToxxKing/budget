@@ -3,7 +3,7 @@ import { ChevronLeft } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { eur } from '../lib/format';
 import { monthLabel, monthName } from '../lib/dates';
-import { missionPays, monthDays, salaryChangesFrom, rulesOf, PAY_RULES } from '../lib/paie';
+import { missionPays, monthDays, mergePays, rulesOf, PAY_RULES } from '../lib/paie';
 import { Segmented } from '../components/ui';
 import { salaryAt } from '../lib/engine';
 
@@ -77,13 +77,13 @@ export default function Paie() {
   const [slipFor, setSlipFor] = useState(null);
   const rules = rulesOf(mission);
   const pays = missionPays(mission);
-  const changes = salaryChangesFrom(mission);
+  const changes = mergePays(state.settings.salaryChanges, mission);
   const inBudget = changes.every((c) => salaryAt(state, c.from) === c.amount);
 
   // Toute modification de la mission recalcule tout de suite les paies prévues du budget.
   const setMission = (fn) => update((s) => {
     const mission2 = fn(s.settings.mission);
-    return { ...s, settings: { ...s.settings, mission: mission2, salaryChanges: salaryChangesFrom(mission2) } };
+    return { ...s, settings: { ...s.settings, mission: mission2, salaryChanges: mergePays(s.settings.salaryChanges, mission2) } };
   });
   const setRule = (key, value) => setMission((m) => ({ ...m, rules: { ...(m.rules || {}), [key]: value } }));
   const setPeak = (patch) => setMission((m) => ({ ...m, peak: { ...(m.peak || { brut: 500, payKey: '2027-01', count: false }), ...patch } }));
@@ -96,7 +96,7 @@ export default function Paie() {
     if (d.planned) { if (off.has(d.date)) off.delete(d.date); else off.add(d.date); } else if (extra.has(d.date)) extra.delete(d.date); else extra.add(d.date);
     const mission2 = { ...m, off: [...off].sort(), extra: [...extra].sort() };
     // Les paies prévues du budget suivent tout de suite
-    return { ...s, settings: { ...s.settings, mission: mission2, salaryChanges: salaryChangesFrom(mission2) } };
+    return { ...s, settings: { ...s.settings, mission: mission2, salaryChanges: mergePays(s.settings.salaryChanges, mission2) } };
   });
   return (
     <div className="flex flex-col gap-3 pt-4">
@@ -170,7 +170,7 @@ export default function Paie() {
       </section>
 
       {!inBudget && (
-        <button onClick={() => update((s) => ({ ...s, settings: { ...s.settings, salaryChanges: salaryChangesFrom(s.settings.mission) } }))} className="press h-12 rounded-[16px] bg-lime text-lime-ink font-extrabold text-[15px]">Mettre ces paies dans mon budget</button>
+        <button onClick={() => update((s) => ({ ...s, settings: { ...s.settings, salaryChanges: mergePays(s.settings.salaryChanges, s.settings.mission) } }))} className="press h-12 rounded-[16px] bg-lime text-lime-ink font-extrabold text-[15px]">Mettre ces paies dans mon budget</button>
       )}
       <p className="px-1 text-[12.5px] text-faint">Estimation à partir de ton bulletin de novembre. La fin de mission et les congés payés portent sur tout le brut de la mission et arrivent avec la dernière paie. Après la mission, aucune paie n'est prévue : ajoute ta prochaine mission quand tu l'as.</p>
     </div>

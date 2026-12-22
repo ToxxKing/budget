@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Landmark, SlidersHorizontal, Check, ChevronLeft, ChevronRight, Lock, Unlock, CloudUpload, Smartphone, X, Flame, Settings as Gear, PieChart as ChartPie, PiggyBank, ChevronRight as Go } from 'lucide-react';
+import { Landmark, SlidersHorizontal, Check, ChevronLeft, ChevronRight, Lock, Unlock, CloudUpload, Smartphone, X, Flame, Settings as Gear, PieChart as ChartPie, PiggyBank, ChevronRight as Go, Plus, Pencil } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { CATS } from '../lib/defaults';
 import { eur } from '../lib/format';
 import { addMonths, clampKey, daysInMonth, formatDay, monthLabel, todayKey, monthName } from '../lib/dates';
-import { canClose, dueInfo, forecastMonth, isEnvelope, lastClosedMonth, paidKey, planMonth, streakDays, weekEnvelope, expensesOf } from '../lib/engine';
+import { canClose, dueInfo, forecastMonth, isEnvelope, lastClosedMonth, paidKey, planMonth, streakDays, weekEnvelope, expensesOf, salaryAt } from '../lib/engine';
+import { missionPays } from '../lib/paie';
 import { isIOS, isStandalone } from '../lib/storage';
 import { Bar, SwipeRow } from '../components/ui';
 import { AnimatedNumber, TiltCard, Ring } from '../components/motion';
@@ -23,7 +24,7 @@ function dueChip(info, done, isIncome, isSaving) {
 const short = (name) => name.split(' & ')[0];
 
 export default function Depenses() {
-  const { state, update, updateMeta, notify, openSheet, backupNow, go } = useApp();
+  const { state, update, updateUndoable, updateMeta, notify, openSheet, backupNow, go } = useApp();
   const now = new Date();
   const tKey = todayKey(now);
   const start = state.settings.startMonth;
@@ -66,21 +67,27 @@ export default function Depenses() {
   const unpaid = dues.filter((d) => !state.paid[d.k]);
   const toPay = unpaid.filter((d) => d.it.cat !== 'revenu').reduce((a, d) => a + d.it.amount, 0);
   const shownDues = allDues ? dues : unpaid.slice(0, 4);
+  const editLine = (it) => {
+    // Un mois qui a déjà son propre montant (payé ou modifié) s'ouvre sur « ce mois » : c'est le montant affiché.
+    const raw = state.items.find((x) => x.id === it.id);
+    const shown = state.paid[paidKey(key, it.id)]?.amount ?? it.amount;
+    openSheet('item', { ...raw, monthKey: key, scope: shown !== raw.amount || state.paid[paidKey(key, it.id)] ? 'month' : 'all' });
+  };
+  const salary = salaryAt(state, key);
+  // Paie calculée par la mission : elle se modifie avec les nuits. Sinon, on la saisit ici.
+  const fromMission = !!state.settings.mission && missionPays(state.settings.mission).some((p) => p.payKey === key) && key !== start;
   const toggle = (d, ev) => {
     if (snap) return;
     const on = !!state.paid[d.k];
-    if (!on) {
-      confettiFrom(ev?.currentTarget?.querySelector('[data-check]'), { count: 18, power: 0.7, spread: 1.4 });
-      const left = dues.filter((x) => x.it.cat !== 'revenu' && !state.paid[x.k] && x.k !== d.k).length;
-      if (left === 0 && d.it.cat !== 'revenu') setTimeout(() => { confetti({ y: window.innerHeight * 0.35, count: 120, power: 1.5, spread: 1.7 }); notify('Toutes les échéances sont réglées, bravo !', 'party'); }, 250);
+    if (on) {
+      updateUndoable((s) => { const paid = { ...s.paid }; delete paid[d.k]; return { ...s, paid }; }, `${d.it.name} : décoché`);
+      return;
     }
-    update((s) => {
-      const paid = { ...s.paid };
-      if (on) delete paid[d.k]; else paid[d.k] = { at: new Date().toISOString(), amount: d.it.amount };
-      return { ...s, paid };
-    });
-    if (on) notify(`${d.it.name} : décoché`);
-    else notify(d.it.cat === 'revenu' ? `${d.it.name} reçu, super !` : d.it.cat === 'epargne' ? `+${eur(d.it.amount)} à l'abri, bien joué !` : `${d.it.name} réglé`, d.it.cat === 'epargne' ? 'party' : 'good');
+    confettiFrom(ev?.currentTarget?.querySelector('[data-check]'), { count: 18, power: 0.7, spread: 1.4 });
+    const left = dues.filter((x) => x.it.cat !== 'revenu' && !state.paid[x.k] && x.k !== d.k).length;
+    if (left === 0 && d.it.cat !== 'revenu') setTimeout(() => { confetti({ y: window.innerHeight * 0.35, count: 120, power: 1.5, spread: 1.7 }); notify('Toutes les échéances sont réglées, bravo !', 'party'); }, 250);
+    update((s) => ({ ...s, paid: { ...s.paid, [d.k]: { at: new Date().toISOString(), amount: d.it.amount } } }));
+    notify(d.it.cat === 'revenu' ? `${d.it.name} reçu, super !` : d.it.cat === 'epargne' ? `+${eur(d.it.amount)} à l'abri, bien joué !` : `${d.it.name} réglé`, d.it.cat === 'epargne' ? 'party' : 'good');
   };
 
   const recent = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date) || 0).slice(0, 8);
@@ -142,6 +149,12 @@ export default function Depenses() {
           <div className="rounded-xl bg-card2 py-2.5 px-1"><div className="text-[11px] text-muted">Épargne</div><AnimatedNumber value={fc.saved} format={(v) => eur(v, 0)} className="num block text-[18px] font-bold" style={{}} /></div>
           <div className="rounded-xl bg-card2 py-2.5 px-1"><div className="text-[11px] text-muted">À payer</div><AnimatedNumber value={toPay} format={(v) => eur(v, 0)} className="num block text-[18px] font-bold" /></div>
         </div>
+        <button onClick={() => (fromMission ? go('paie') : openSheet('salary', { key }))} disabled={!!snap}
+          className="press mt-2 w-full min-h-[48px] rounded-xl bg-card2 px-3.5 flex items-center gap-2 text-left text-[14px]">
+          <span className="flex-1 text-muted">Paie de {monthName(key).toLowerCase()}</span>
+          <span className="num font-bold">{fromMission ? '~' : ''}{eur(salary)}</span>
+          {!snap && <Pencil size={15} className="text-faint shrink-0" />}
+        </button>
         <div className="mt-3 h-2.5 rounded-full bg-line overflow-hidden flex gap-[2px]" aria-hidden="true">
           {segs.map((x) => <div key={x.c} className="bar-fill" style={{ width: `${(x.v / total) * 100}%`, background: CATS[x.c].color }} />)}
         </div>
@@ -167,8 +180,11 @@ export default function Depenses() {
       {/* Échéances */}
       <section className="mb-3">
         <div className="flex items-end justify-between mb-2 mt-4">
-          <h2 className="text-[20px] font-bold tracking-tight">À payer ce mois</h2>
-          <span className="text-[13px] text-muted num">{toPay > 0 ? `${eur(toPay)} à régler` : 'Tout est réglé'}</span>
+          <div>
+            <h2 className="text-[20px] font-bold tracking-tight">À payer ce mois</h2>
+            <span className="text-[13px] text-muted num">{toPay > 0 ? `${eur(toPay)} à régler` : 'Tout est réglé'}</span>
+          </div>
+          {!snap && <button onClick={() => openSheet('item', { cat: 'fixe', rec: 'mensuel', month: key })} className="press min-h-[44px] px-2 text-[14px] text-accent font-bold flex items-center gap-1"><Plus size={17} strokeWidth={2.6} /> Ajouter</button>}
         </div>
         <div className="card divide-y divide-line overflow-hidden">
           {shownDues.map((d) => {
@@ -176,15 +192,21 @@ export default function Depenses() {
             const income = d.it.cat === 'revenu';
             const saving = d.it.cat === 'epargne';
             return (
-              <button key={d.k} onClick={(e) => toggle(d, e)} disabled={!!snap} aria-pressed={on}
-                className="row-press w-full min-h-[60px] flex items-center gap-3 px-4 text-left active:bg-card2 disabled:active:bg-transparent">
-                <span data-check className={`h-7 w-7 shrink-0 rounded-full border-2 grid place-items-center transition-colors duration-300 ${on ? 'bg-good border-good text-black' : 'border-line2'}`} style={!on && saving ? { borderColor: CATS.epargne.color } : undefined}>{on && <Check size={16} strokeWidth={3} className="pop" />}</span>
+              <div key={d.k} className="flex items-stretch">
+                <button onClick={(e) => toggle(d, e)} disabled={!!snap} aria-pressed={on} aria-label={`${d.it.name} : ${income ? 'reçu' : 'payé'}`}
+                  className="w-[60px] min-h-[60px] shrink-0 grid place-items-center active:bg-card2 disabled:active:bg-transparent">
+                  <span data-check className={`h-7 w-7 shrink-0 rounded-full border-2 grid place-items-center transition-colors duration-300 ${on ? 'bg-good border-good text-black' : 'border-line2'}`} style={!on && saving ? { borderColor: CATS.epargne.color } : undefined}>{on && <Check size={16} strokeWidth={3} className="pop" />}</span>
+                </button>
+                <button onClick={() => editLine(d.it)} disabled={!!snap} aria-label={`Modifier ${d.it.name}`}
+                  className="row-press min-w-0 flex-1 flex items-center gap-2 pr-3 text-left active:bg-card2 disabled:active:bg-transparent">
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] truncate"><span className={`strike ${on ? 'on text-faint' : ''}`}>{d.it.name}</span></span>
                   <span className="block text-[12px] mt-0.5">{dueChip(d.info, on, income, saving)}</span>
                 </span>
-                <span className={`num font-semibold ${on ? 'text-faint' : income ? 'text-good' : ''}`} style={!on && saving ? { color: CATS.epargne.color } : undefined}>{income ? '+' : ''}{eur(d.it.amount)}</span>
-              </button>
+                <span className={`num font-semibold ${on ? 'text-faint' : income ? 'text-good' : ''}`} style={!on && saving ? { color: CATS.epargne.color } : undefined}>{income ? '+' : ''}{eur(on ? state.paid[d.k].amount : d.it.amount)}</span>
+                {!snap && <Go size={17} className="text-faint shrink-0" />}
+                </button>
+              </div>
             );
           })}
           {shownDues.length === 0 && <div className="p-4 text-[14px] text-muted">{dues.length ? 'Tout est réglé pour ce mois.' : 'Aucune échéance ce mois-ci.'}</div>}
@@ -193,6 +215,29 @@ export default function Depenses() {
           )}
         </div>
       </section>
+
+      {dues.length > 0 && !snap && <p className="-mt-1 mb-3 px-1 text-[12px] text-faint">Touche le rond quand c'est payé, touche la ligne pour la modifier.</p>}
+
+      {/* Enveloppes du mois */}
+      {plan.envelopes.length > 0 && (
+        <section className="mb-3">
+          <h2 className="text-[20px] font-bold tracking-tight mb-2 mt-4">Mes enveloppes</h2>
+          <div className="card divide-y divide-line overflow-hidden">
+            {plan.envelopes.map(({ item: it, budget }) => {
+              const spent = expensesOf(state, key, it.id).reduce((a, e) => a + e.amount, 0);
+              return (
+                <button key={it.id} onClick={() => editLine(it)} disabled={!!snap} aria-label={`Modifier ${it.name}`} className="row-press w-full min-h-[64px] flex items-center gap-2 pl-4 pr-3 py-2.5 text-left active:bg-card2 disabled:active:bg-transparent">
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-2 mb-1.5"><span className="text-[15px] truncate">{it.name}</span><span className="num text-[13px] text-muted shrink-0"><b className="text-fg">{eur(spent)}</b> / {eur(budget)}</span></span>
+                    <Bar value={spent} max={budget} color={CATS[it.cat].color} height={6} />
+                  </span>
+                  {!snap && <Go size={17} className="text-faint shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Dépenses récentes */}
       {recent.length > 0 && (

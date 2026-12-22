@@ -24,6 +24,9 @@ export const itemApplies = (it, key, includePonctuel = true) =>
     ? (!it.from || key >= it.from) && (!it.until || key <= it.until)
     : !it.maybe && includePonctuel && it.rec === 'ponctuel' && it.month === key;
 
+/** Montant d'une ligne pour un mois : une ligne mensuelle peut avoir une exception (overrides) sur un mois précis. */
+export const amountAt = (it, key) => (it.rec === 'mensuel' && it.overrides?.[key] != null ? it.overrides[key] : it.amount);
+
 /** Salaire du mois : salaire de base, remplacé par le dernier changement dont la date est passée. */
 export function salaryAt(state, key) {
   let s = state.settings.salary;
@@ -48,8 +51,11 @@ export function planMonth(state, key, { includePonctuel = true, withCarry = true
   let savingsLine = 0;
   let carryPos = 0;
 
-  for (const it of state.items) {
-    if (!itemApplies(it, key, includePonctuel)) continue;
+  for (const raw of state.items) {
+    if (!itemApplies(raw, key, includePonctuel)) continue;
+    // Le mois type (sans ponctuel) ignore aussi les exceptions d'un mois.
+    const monthAmount = includePonctuel ? amountAt(raw, key) : raw.amount;
+    const it = monthAmount === raw.amount ? raw : { ...raw, amount: monthAmount };
     if (it.cat === 'revenu') { income += it.amount; incomes.push(it); continue; }
     if (it.cat === 'epargne') { savingsLine += it.amount; savingsLines.push(it); continue; }
     let amount = it.amount;
@@ -76,6 +82,40 @@ export function planMonth(state, key, { includePonctuel = true, withCarry = true
 
 /** Mois type : uniquement le récurrent, sans report. */
 export const standardMonth = (state) => planMonth(state, addMonths(state.settings.startMonth, 1), { includePonctuel: false, withCarry: false });
+
+/* ---------- Modification d'une ligne ---------- */
+/** Montant à montrer pour une ligne : celui du mois (payé, sinon prévu) ou le montant habituel. */
+export function shownAmount(state, it, key, scope) {
+  if (it.rec === 'mensuel' && scope !== 'month') return it.amount;
+  const k = it.rec === 'ponctuel' ? it.month : key;
+  return state.paid[paidKey(k, it.id)]?.amount ?? amountAt(it, k);
+}
+
+/**
+ * Enregistre une ligne modifiée (data = tous ses champs, dont amount).
+ *  - scope 'month' : le montant ne change que pour le mois key, les autres mois gardent le montant habituel.
+ *  - scope 'all'   : le montant habituel change ; un mois qui a déjà son propre montant le garde.
+ * Si la ligne est déjà cochée, le montant payé suit, sans perdre la coche ni le lien avec le relevé bancaire.
+ */
+export function editItem(state, id, data, { key = null, scope = 'all' } = {}) {
+  const raw = state.items.find((x) => x.id === id);
+  if (!raw) return state;
+  const monthly = raw.rec === 'mensuel' && data.rec === 'mensuel';
+  const onMonth = monthly && scope === 'month' && !!key;
+  const changed = data.amount !== shownAmount(state, raw, key, onMonth ? 'month' : 'all');
+  const overrides = { ...(monthly ? raw.overrides : null) };
+  if (onMonth && changed) {
+    if (data.amount === raw.amount) delete overrides[key]; else overrides[key] = data.amount;
+  }
+  const item = { id, ...data, amount: onMonth || !changed ? raw.amount : data.amount };
+  if (Object.keys(overrides).length) item.overrides = overrides;
+
+  let paid = state.paid;
+  const pk = paidKey(raw.rec === 'ponctuel' ? raw.month : key, id);
+  const p = paid[pk];
+  if (p && changed && (onMonth || raw.rec === 'ponctuel' || p.amount === raw.amount)) paid = { ...paid, [pk]: { ...p, amount: data.amount } };
+  return { ...state, items: state.items.map((x) => (x.id === id ? item : x)), paid };
+}
 
 /* ---------- Réel ---------- */
 export function expensesOf(state, key, itemId) {
@@ -239,7 +279,7 @@ export function goalPlan(state, { target, deadline, have = 0 }) {
 export function weekEnvelope(state, item, now = new Date()) {
   const key = monthKeyOf(now);
   const carry = carryIn(state, key, item.id);
-  const B = Math.max(0, item.amount + carry);
+  const B = Math.max(0, amountAt(item, key) + carry);
   const D = daysInMonth(key);
   const dom = now.getDate();
   const dow = (now.getDay() + 6) % 7; // lundi = 0
@@ -281,7 +321,7 @@ export function streakDays(state, now = new Date()) {
   const cache = new Map();
   const monthData = (key) => {
     if (!cache.has(key)) {
-      const budget = envs.reduce((a, it) => a + Math.max(0, it.amount + carryIn(state, key, it.id)), 0);
+      const budget = envs.reduce((a, it) => a + Math.max(0, amountAt(it, key) + carryIn(state, key, it.id)), 0);
       const byDay = new Array(32).fill(0);
       for (const e of state.expenses) if (e.date.slice(0, 7) === key && envs.some((it) => it.id === e.itemId)) byDay[Number(e.date.slice(8, 10))] += e.amount;
       cache.set(key, { budget, byDay, D: daysInMonth(key) });

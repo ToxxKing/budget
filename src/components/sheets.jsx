@@ -4,8 +4,9 @@ import { useApp } from '../lib/store';
 import { CATS, CAT_ORDER, LIVRET_A_RATE } from '../lib/defaults';
 import { CAT_ICONS } from './icons';
 import { eur, parseAmount, toInput, uid } from '../lib/format';
-import { formatDay, monthLabel, monthRange, todayDayKey, todayKey } from '../lib/dates';
-import { buildClosing, isEnvelope, itemApplies, shares, weekEnvelope } from '../lib/engine';
+import { formatDay, monthLabel, monthName, monthRange, todayDayKey, todayKey } from '../lib/dates';
+import { buildClosing, editItem, shownAmount, salaryAt, isEnvelope, itemApplies, shares, weekEnvelope } from '../lib/engine';
+import { setSalaryAt } from '../lib/paie';
 import { confetti, confettiFrom } from '../lib/fx';
 import { AnimatedNumber } from './motion';
 import { BankImportSheet } from './bankImport';
@@ -36,8 +37,10 @@ function pushKey(cur, k) {
 const shortDay = (k) => { const t = todayDayKey(); const d = new Date(); d.setDate(d.getDate() - 1); const y = todayDayKey(d); return k === t ? "Aujourd'hui" : k === y ? 'Hier' : formatDay(k, { day: 'numeric', month: 'short' }); };
 
 export function ExpenseSheet() {
-  const { state, update, updateUndoable, notify, sheet, closeSheet } = useApp();
+  const { state, update, updateUndoable, notify, sheet, closeSheet: close, openSheet } = useApp();
   const open = sheet?.type === 'expense';
+  // Ouverte depuis la liste complète : on y revient, avec les mêmes filtres.
+  const closeSheet = () => (sheet?.data?.back ? openSheet('expenses', sheet.data.back) : close());
   const editing = sheet?.data?.expense || null;
   const envelopes = state.items.filter((i) => isEnvelope(i) && itemApplies(i, todayKey()));
   const [itemId, setItemId] = useState('');
@@ -192,7 +195,7 @@ export function ExpensesListSheet() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
   const [month, setMonth] = useState('');
-  useEffect(() => { if (open) { setQ(''); setFilter(sheet.data.filter || 'all'); setMonth(sheet.data.month || ''); } }, [open]); // eslint-disable-line
+  useEffect(() => { if (open) { setQ(sheet.data.q || ''); setFilter(sheet.data.filter || 'all'); setMonth(sheet.data.month || ''); } }, [open]); // eslint-disable-line
   const items = new Map(state.items.map((i) => [i.id, i]));
   const months = [...new Set(state.expenses.map((e) => e.date.slice(0, 7)))].sort().reverse();
   const list = useMemo(() => {
@@ -238,7 +241,7 @@ export function ExpensesListSheet() {
               const it = items.get(e.itemId);
               const cat = it?.cat || 'autre';
               return (
-                <SwipeRow key={e.id} onTap={() => openSheet('expense', { expense: e })} onDelete={() => del(e)}>
+                <SwipeRow key={e.id} onTap={() => openSheet('expense', { expense: e, back: { q, filter, month } })} onDelete={() => del(e)}>
                   <div className="flex items-center gap-3 px-4 min-h-[56px]">
                     <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: CATS[cat].color }} />
                     <div className="min-w-0 flex-1">
@@ -263,14 +266,20 @@ export function ExpensesListSheet() {
 export function ItemSheet() {
   const { state, update, updateUndoable, notify, sheet, closeSheet } = useApp();
   const open = sheet?.type === 'item';
-  const item = sheet?.data;
-  const isNew = !item?.id;
+  const isNew = !sheet?.data?.id;
+  // Toujours la ligne enregistrée : celle d'un mois peut porter un montant propre à ce mois.
+  const item = isNew ? sheet?.data : { ...sheet.data, ...state.items.find((x) => x.id === sheet.data.id) };
+  const monthKey = sheet?.data?.monthKey;
   const [f, setF] = useState({});
+  const [scope, setScope] = useState('all');
+  const [more, setMore] = useState(false);
   useEffect(() => {
     if (!open) return;
     const cat = item.cat || 'fixe';
+    const sc = monthKey && item.rec === 'mensuel' ? item.scope || 'all' : 'all';
+    setScope(sc); setMore(false);
     setF({
-      name: item.name || '', amount: toInput(item.amount), cat,
+      name: item.name || '', amount: toInput(isNew ? item.amount : shownAmount(state, item, monthKey, sc)), cat,
       rec: item.rec || (cat === 'dette' || cat === 'projet' ? 'ponctuel' : 'mensuel'), note: item.note || '', maybe: !!item.maybe,
       month: item.month || state.settings.startMonth, day: item.day ? String(item.day) : '', rollover: item.rollover || 'save',
       from: item.from || '', until: item.until || '',
@@ -279,9 +288,18 @@ export function ItemSheet() {
   const months = monthRange(state.settings.startMonth, 36);
   const val = parseAmount(f.amount);
   const env = f.cat === 'vie' || f.cat === 'shopping';
+  // Une ligne mensuelle ouverte depuis un mois : on peut ne changer que ce mois-là (0 € compris).
+  const perMonth = !isNew && !!monthKey && item?.rec === 'mensuel' && f.rec === 'mensuel';
+  const valid = !!f.name?.trim() && (val > 0 || (perMonth && scope === 'month' && /^\s*0/.test(f.amount || '')));
+  const changeScope = (v) => {
+    // Montant pas encore retouché : on montre celui qui correspond au choix.
+    if (val === shownAmount(state, item, monthKey, scope)) setF({ ...f, amount: toInput(shownAmount(state, item, monthKey, v)) });
+    setScope(v);
+  };
+  const ownAmount = perMonth ? shownAmount(state, item, monthKey, 'month') : null;
   const save = (e) => {
     e.preventDefault();
-    if (!f.name?.trim() || !val) return;
+    if (!valid) return;
     const data = {
       name: f.name.trim(), amount: val, cat: f.cat, rec: f.rec,
       ...(f.rec === 'ponctuel' ? { month: f.month } : { from: f.from || null, until: f.until || null }),
@@ -289,18 +307,20 @@ export function ItemSheet() {
       ...(f.note?.trim() ? { note: f.note.trim() } : {}),
       ...(f.maybe && (f.cat === 'projet' || f.cat === 'revenu') ? { maybe: true } : {}),
     };
-    update((s) => ({ ...s, items: isNew ? [...s.items, { id: uid(), ...data }] : s.items.map((x) => (x.id === item.id ? { id: x.id, ...data } : x)) }));
-    notify(isNew ? 'Ligne ajoutée' : 'Modifications enregistrées', 'good');
+    if (isNew) {
+      update((s) => ({ ...s, items: [...s.items, { id: uid(), ...data }] }));
+      notify('Ligne ajoutée', 'good');
+    } else {
+      updateUndoable((s) => editItem(s, item.id, data, { key: monthKey, scope: perMonth ? scope : 'all' }), perMonth && scope === 'month' ? `Modifié pour ${monthLabel(monthKey).toLowerCase()}` : 'Modifications enregistrées', 'good');
+    }
     closeSheet();
   };
   const del = () => {
     updateUndoable((s) => ({ ...s, items: s.items.filter((x) => x.id !== item.id) }), `${item.name} supprimé`);
     closeSheet();
   };
-  return (
-    <Sheet open={open} onClose={closeSheet} title={isNew ? 'Nouvelle ligne' : 'Modifier'}>
-      <form onSubmit={save}>
-        <Field label="Catégorie">
+  const categoryField = (
+    <Field label="Catégorie">
           <div className="grid grid-cols-2 gap-2">
             {CAT_ORDER.map((c) => (
               <button type="button" key={c} onClick={() => setF({ ...f, cat: c, rec: c === 'dette' || c === 'projet' ? 'ponctuel' : c === 'epargne' ? 'mensuel' : f.rec })}
@@ -310,20 +330,27 @@ export function ItemSheet() {
             ))}
           </div>
         </Field>
-        <Field label="Libellé"><input id="it-name" value={f.name || ''} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={f.cat === 'epargne' ? 'Ex : Virement Livret A' : 'Ex : Salle de sport'} className="input w-full" /></Field>
-        <Field label="Montant (€)"><input id="it-amount" inputMode="decimal" value={f.amount || ''} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="0,00" className="input num w-full font-semibold" /></Field>
-        <Field label="Fréquence">
+  );
+  const nameField = (
+    <Field label="Libellé"><input id="it-name" value={f.name || ''} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={f.cat === 'epargne' ? 'Ex : Virement Livret A' : 'Ex : Salle de sport'} className="input w-full" /></Field>
+  );
+  const frequencyField = (
+    <Field label="Fréquence">
           <Segmented value={f.rec} onChange={(v) => setF({ ...f, rec: v })} options={[{ value: 'mensuel', label: 'Chaque mois' }, { value: 'ponctuel', label: 'Ponctuel' }]} />
         </Field>
-        {f.rec === 'ponctuel' ? (
+  );
+  const whenField = (
+    f.rec === 'ponctuel' ? (
           <Field label="Mois concerné"><MonthSelect id="it-month" value={f.month} onChange={(v) => setF({ ...f, month: v })} months={months} labelFn={monthLabel} /></Field>
         ) : (
           <div className="grid grid-cols-2 gap-2">
             <Field label="À partir de"><MonthSelect id="it-from" value={f.from} onChange={(v) => setF({ ...f, from: v || '' })} months={months} labelFn={monthLabel} allowEmpty emptyLabel="Toujours" /></Field>
             <Field label="Jusqu'à"><MonthSelect id="it-until" value={f.until} onChange={(v) => setF({ ...f, until: v || '' })} months={months} labelFn={monthLabel} allowEmpty emptyLabel="Sans fin" /></Field>
           </div>
-        )}
-        {env ? (
+        )
+  );
+  const dayField = (
+    env ? (
           <Field label="Ce qui n'est pas dépensé" hint={f.rollover === 'next' ? 'Le reste passe sur la semaine suivante, puis sur le mois suivant à la clôture.' : 'Le reste part en épargne à la clôture du mois.'}>
             <Segmented value={f.rollover} onChange={(v) => setF({ ...f, rollover: v })} options={[{ value: 'save', label: "Vers l'épargne" }, { value: 'next', label: 'Reporter' }]} />
           </Field>
@@ -334,17 +361,68 @@ export function ItemSheet() {
               {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>Le {d}{d === 1 ? 'er' : ''} du mois</option>)}
             </select>
           </Field>
-        )}
-        {(f.cat === 'projet' || f.cat === 'revenu') && (
+        )
+  );
+  const categoryExtra = (
+    (f.cat === 'projet' || f.cat === 'revenu') && (
           <>
             <Field label="Détail (facultatif)"><input id="it-note" value={f.note || ''} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={f.cat === 'projet' ? 'Ex : scooter 2 700 € + carte grise 140 €' : 'Ex : si elle est versée'} className="input w-full" /></Field>
             <Field label={f.cat === 'projet' ? 'Pas encore sûr' : 'Pas promis'} hint="Affiché, mais pas compté dans tes calculs tant que ce n'est pas sûr.">
               <Segmented value={f.maybe ? 'maybe' : 'sure'} onChange={(v) => setF({ ...f, maybe: v === 'maybe' })} options={[{ value: 'sure', label: 'Compté' }, { value: 'maybe', label: 'À vérifier' }]} />
             </Field>
           </>
+        )
+  );
+  return (
+    <Sheet open={open} onClose={closeSheet} title={isNew ? 'Nouvelle ligne' : 'Modifier'}>
+      <form onSubmit={save}>
+        {/* Nouvelle ligne : on commence par la catégorie. Modification : d'abord ce qui change souvent, le reste est replié. */}
+        {isNew && categoryField}
+        {isNew && nameField}
+        <Field label="Montant (€)"><input id="it-amount" inputMode="decimal" value={f.amount || ''} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="0,00" className="input num w-full font-semibold" /></Field>
+        {perMonth && (
+          <div className="mb-3">
+            <span className="block text-[13px] text-muted mb-1.5 font-medium">Pour quels mois ?</span>
+            <Segmented value={scope} onChange={changeScope} options={[{ value: 'month', label: `Seulement ${monthName(monthKey).toLowerCase()}` }, { value: 'all', label: 'Tous les mois' }]} />
+            <span className="block text-[12px] text-faint mt-1">{scope === 'month' ? `Les autres mois restent à ${eur(item.amount)}.` : ownAmount !== item.amount ? `${monthLabel(monthKey)} garde son montant de ${eur(ownAmount)}.` : null}</span>
+          </div>
         )}
-        <PrimaryBtn type="submit" disabled={!f.name?.trim() || !val}>{isNew ? 'Ajouter' : 'Enregistrer'}</PrimaryBtn>
+        {!isNew && nameField}
+        {(isNew || more) && frequencyField}
+        {(isNew || more || f.rec === 'ponctuel') && whenField}
+        {(isNew || more || !env) && dayField}
+        {(isNew || more || item?.maybe) && categoryExtra}
+        {!isNew && more && categoryField}
+        {!isNew && !more && <button type="button" onClick={() => setMore(true)} className="mb-3 w-full min-h-[44px] text-[14px] font-bold text-accent">Plus d'options</button>}
+        <PrimaryBtn type="submit" disabled={!valid}>{isNew ? 'Ajouter' : 'Enregistrer'}</PrimaryBtn>
         {!isNew && <ConfirmDelete label="Supprimer cette ligne" onConfirm={del} />}
+      </form>
+    </Sheet>
+  );
+}
+
+/* ---------- Paie d'un mois ---------- */
+export function SalarySheet() {
+  const { state, updateUndoable, sheet, closeSheet } = useApp();
+  const open = sheet?.type === 'salary';
+  const key = sheet?.data?.key;
+  const [txt, setTxt] = useState('');
+  useEffect(() => { if (open) setTxt(toInput(salaryAt(state, key))); }, [open]); // eslint-disable-line
+  if (!open) return null;
+  const save = (e) => {
+    e.preventDefault();
+    if (!txt.trim()) return;
+    updateUndoable((s) => ({ ...s, settings: setSalaryAt(s.settings, key, parseAmount(txt)) }), 'Paie mise à jour', 'good');
+    closeSheet();
+  };
+  const next = (state.settings.salaryChanges || []).map((c) => c.from).filter((k) => k > key).sort()[0];
+  return (
+    <Sheet open={open} onClose={closeSheet} title={`Paie de ${monthLabel(key).toLowerCase()}`}>
+      <form onSubmit={save}>
+        <Field label="Montant reçu (€)" hint={next ? `Compte jusqu'à la paie prévue en ${monthLabel(next).toLowerCase()}.` : 'Compte aussi pour les mois suivants.'}>
+          <input id="sal-amount" inputMode="decimal" value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="0,00" className="input num w-full !text-[24px] font-bold" />
+        </Field>
+        <PrimaryBtn type="submit" disabled={!txt.trim()}>Enregistrer</PrimaryBtn>
       </form>
     </Sheet>
   );
@@ -507,5 +585,5 @@ export function CloseSheet() {
 }
 
 export function AllSheets() {
-  return (<><ExpenseSheet /><ExpensesListSheet /><ItemSheet /><PotSheet /><AccountSheet /><CloseSheet /><BankImportSheet /></>);
+  return (<><ExpenseSheet /><SalarySheet /><ExpensesListSheet /><ItemSheet /><PotSheet /><AccountSheet /><CloseSheet /><BankImportSheet /></>);
 }

@@ -109,3 +109,20 @@ export function salaryChangesFrom(mission, rules = rulesOf(mission)) {
   out.push({ from: after, amount: 0 });
   return out;
 }
+
+/**
+ * Paies du budget après un changement de mission : celles de la mission,
+ * plus celles saisies à la main (manual) pour des mois que la mission ne paie pas.
+ */
+export function mergePays(current, mission) {
+  const manual = (current || []).filter((c) => c.manual);
+  const months = new Set(manual.map((c) => c.from));
+  return [...salaryChangesFrom(mission).filter((c) => !months.has(c.from)), ...manual].sort((a, b) => a.from.localeCompare(b.from));
+}
+
+/** Paie saisie à la main : change la paie de base si aucune paie prévue ne la remplace, sinon vaut à partir de ce mois. */
+export function setSalaryAt(settings, key, amount) {
+  if (key === settings.startMonth && !(settings.salaryChanges || []).some((c) => c.from <= key)) return { ...settings, salary: amount };
+  const others = (settings.salaryChanges || []).filter((c) => c.from !== key);
+  return { ...settings, salaryChanges: [...others, { from: key, amount, manual: true }].sort((a, b) => a.from.localeCompare(b.from)) };
+}

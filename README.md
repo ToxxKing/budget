@@ -25,6 +25,11 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.5
+- **Modifier sur place** : dans Dépenses, touche une charge, une dette ou une enveloppe pour la changer. Le rond, à gauche, sert à cocher « payé ».
+- **Seulement ce mois ou tous les mois** : une ligne mensuelle peut avoir un montant différent pour un seul mois (`item.overrides`), les autres mois ne bougent pas.
+- La paie du mois, l'ajout d'une ligne et les enveloppes sont accessibles depuis Dépenses ; le virement se modifie depuis Épargne. Chaque modification peut être annulée.
+
 ## Nouveautés de la version 4.4
 
 - Ma paie : la nuit du 25 décembre et celle du 1er janvier sont comptées avec la règle des jours fériés (3h10 au taux de base, puis 6h15 majorées nuit + repos compensateur). Décembre : 16 nuits, environ 2 446 € net. La mission s'arrête le 2 janvier au matin.

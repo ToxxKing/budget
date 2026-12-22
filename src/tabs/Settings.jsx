@@ -138,7 +138,7 @@ export default function Settings() {
         <Field label="Prénom (pour le bonjour de l'accueil)">
           <input id="set-name" key={`name-${state.settings.firstName}`} defaultValue={state.settings.firstName || ''} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (state.settings.firstName || '')) setSetting('firstName', v); }} className="input w-full" autoComplete="given-name" />
         </Field>
-        <Field label="Paie du premier mois (€)" hint="Les paies suivantes se règlent dans ton budget détaillé.">
+        <Field label="Paie du premier mois (€)" hint="Tu peux aussi toucher la paie dans l'onglet Dépenses.">
           <input id="set-salary" key={`sal-${state.settings.salary}`} inputMode="decimal" defaultValue={toInput(state.settings.salary)} onBlur={(e) => { const v = parseAmount(e.target.value); if (v !== state.settings.salary) { setSetting('salary', v); notify('Salaire mis à jour'); } }} className="input num w-full" />
         </Field>
         <div className="grid grid-cols-2 gap-2">
@@ -167,7 +167,7 @@ export default function Settings() {
       <section className="card overflow-hidden mb-5">
         <Row icon={RotateCcw} label="Réinitialiser" sub="Revenir aux données de départ" danger onClick={() => setPanel('reset')} />
       </section>
-      <p className="px-1 text-[12px] text-faint">Budget · version 4.4 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
+      <p className="px-1 text-[12px] text-faint">Budget · version 4.5 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
 
       <Sheet open={panel === 'import'} onClose={() => setPanel(null)} title="Restaurer">
         {err ? (

@@ -4,7 +4,7 @@ import { useApp } from '../lib/store';
 import { CATS } from '../lib/defaults';
 import { eur } from '../lib/format';
 import { addMonths, clampKey, daysInMonth, formatDay, monthLabel, todayKey, monthName } from '../lib/dates';
-import { canClose, dueInfo, forecastMonth, lastClosedMonth, paidKey, planMonth, salaryAt } from '../lib/engine';
+import { canClose, dueInfo, forecastMonth, lastClosedMonth, lateLines, paidKey, planMonth, salaryAt } from '../lib/engine';
 import { missionPays } from '../lib/paie';
 import { isIOS, isStandalone } from '../lib/storage';
 import { SwipeRow } from '../components/ui';
@@ -57,7 +57,9 @@ export default function Depenses() {
       return (a.info ? a.info.day : 99) - (b.info ? b.info.day : 99) || b.it.amount - a.it.amount;
     });
   const unpaid = dues.filter((d) => !state.paid[d.k]);
-  const toPay = unpaid.filter((d) => d.it.cat !== 'revenu').reduce((a, d) => a + d.it.amount, 0);
+  // Ce qui n'a pas été réglé les mois d'avant revient dans le mois en cours.
+  const late = isCurrent ? lateLines(state, key).map((x) => ({ it: x.it, k: paidKey(x.key, x.it.id), from: x.key })) : [];
+  const toPay = [...unpaid, ...late].filter((d) => d.it.cat !== 'revenu').reduce((a, d) => a + d.it.amount, 0);
   const shownDues = allDues ? dues : unpaid.slice(0, 4);
   const editLine = (it) => {
     // Un mois qui a déjà son propre montant (payé ou modifié) s'ouvre sur « ce mois » : c'est le montant affiché.
@@ -171,6 +173,23 @@ export default function Depenses() {
           </div>
           {!snap && <button onClick={() => openSheet('item', { cat: 'fixe', rec: 'mensuel', month: key })} className="press min-h-[44px] px-2 text-[14px] text-accent font-bold flex items-center gap-1"><Plus size={17} strokeWidth={2.6} /> Ajouter</button>}
         </div>
+        {late.length > 0 && (
+          <div className="card divide-y divide-line overflow-hidden mb-3 border-warn/40">
+            <div className="px-4 py-2.5 text-[13px] font-semibold text-warn">Reste des mois d'avant</div>
+            {late.map((d) => (
+              <button key={d.k} onClick={() => updateUndoable((s) => ({ ...s, paid: { ...s.paid, [d.k]: { at: new Date().toISOString(), amount: d.it.amount } } }), d.it.cat === 'revenu' ? `${d.it.name} reçu` : `${d.it.name} réglé`, 'good')}
+                aria-label={`${d.it.name} de ${monthName(d.from).toLowerCase()} : ${d.it.cat === 'revenu' ? 'reçu' : 'payé'}`}
+                className="row-press w-full min-h-[60px] flex items-center pr-4 text-left active:bg-card2">
+                <span className="w-[60px] shrink-0 grid place-items-center"><span className="h-7 w-7 rounded-full border-2 border-line2" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] truncate">{d.it.name}</span>
+                  <span className="block text-[12px] mt-0.5 text-warn">{d.it.cat === 'revenu' ? 'Pas reçu' : 'Pas payé'} en {monthName(d.from).toLowerCase()}</span>
+                </span>
+                <span className={`num font-semibold ${d.it.cat === 'revenu' ? 'text-good' : ''}`}>{d.it.cat === 'revenu' ? '+' : ''}{eur(d.it.amount)}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="card divide-y divide-line overflow-hidden">
           {shownDues.map((d) => {
             const on = !!state.paid[d.k];

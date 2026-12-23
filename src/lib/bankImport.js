@@ -5,6 +5,8 @@
  *  - parseStatement(text)        → opérations { id, date 'YYYY-MM-DD', amount (> 0), credit, label }
  *  - suggest(state, tx, now)     → cible proposée : { target, why }
  *  - proposeRows(state, txs)     → une proposition par opération, avec celles déjà comptées dans l'appli mises de côté
+ *  - statementBalance(text)      → solde du compte à la fin du relevé, s'il est donné
+ *  - findSubscriptions(state, txs) → abonnements vus dans le relevé et absents du budget
  *  - applyImport(state, rows)    → nouvel état (dépenses, échéances cochées, règles apprises)
  *
  * Cibles possibles : 'ignore', 'autre' (hors budget), ou l'id d'une ligne du budget.
@@ -12,7 +14,8 @@
  *  - charge fixe, dette, épargne, revenu    → la ligne est cochée « payée » / « reçue » au montant réel
  */
 import { REAL_STATEMENT } from './defaults';
-import { expenseTarget, isEnvelope, itemApplies, paidKey } from './engine';
+import { expenseTarget, isEnvelope, itemApplies, lateLines, paidKey, setCash } from './engine';
+import { addMonths } from './dates';
 import { uid } from './format';
 
 /* ---------- Lecture du fichier ---------- */
@@ -107,7 +110,7 @@ export function parseCSV(text) {
   // BoursoBank nomme « Solde » à la fois la colonne du montant et celle du solde du compte.
   const soldes = (n) => n.flatMap((h, i) => (/^solde$/.test(h) ? [i] : []));
   const hi = rows.findIndex((r) => { const n = r.map(norm); return n.some((h) => /date/.test(h)) && (n.some((h) => /montant|amount|debit|credit/.test(h)) || soldes(n).length > 1); });
-  let cDate, cLabel, cAmount, cDebit, cCredit, cLabel2 = -1, cName = -1;
+  let cDate, cLabel, cAmount, cDebit, cCredit, cLabel2 = -1, cName = -1, cBalance = -1;
   let body;
   if (hi >= 0) {
     const h = rows[hi].map(norm);
@@ -119,6 +122,7 @@ export function parseCSV(text) {
       // Le montant est la colonne « Solde » qui contient des dépenses (valeurs négatives), sinon la première.
       const cols = soldes(h);
       cAmount = cols.find((c) => rows.slice(hi + 1).some((r) => parseMoney(r[c]) < 0)) ?? cols[0];
+      cBalance = cols.find((c) => c !== cAmount) ?? -1;
     }
     cName = findCol(h, [/libelle suggere|supplierfound/]);
     const account = h.findIndex((x) => /libelle (du )?compte/.test(x));
@@ -153,7 +157,7 @@ export function parseCSV(text) {
     if (v == null || Number.isNaN(v) || v === 0) continue;
     const label = [r[cLabel], cLabel2 >= 0 ? r[cLabel2] : ''].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim() || 'Opération';
     const name = cName >= 0 && r[cName] ? prettyLabel(r[cName]) : '';
-    out.push({ date, value: v, label, ...(name ? { name } : {}) });
+    out.push({ date, value: v, label, ...(name ? { name } : {}), ...(cBalance >= 0 ? { balance: parseMoney(r[cBalance]) } : {}) });
   }
   return out;
 }
@@ -172,6 +176,18 @@ export function parseOFX(text) {
     out.push({ date, value: v, label, fitid: tag(b, 'FITID') });
   }
   return out;
+}
+
+/** Solde du compte à la date de la dernière opération : { amount, date }, ou null si le relevé ne le donne pas. */
+export function statementBalance(text) {
+  if (/<OFX>|<STMTTRN>/i.test(text)) {
+    const b = text.split(/<LEDGERBAL>/i)[1] || '';
+    const amount = parseMoney(b.match(/<BALAMT>([^<\r\n]*)/i)?.[1]);
+    const date = parseDate(b.match(/<DTASOF>(\d{8})/i)?.[1]);
+    return Number.isNaN(amount) || !date ? null : { amount, date };
+  }
+  const last = parseCSV(text).filter((t) => Number.isFinite(t.balance)).sort((a, b) => b.date.localeCompare(a.date))[0];
+  return last ? { amount: last.balance, date: last.date } : null;
 }
 
 /** Identifiant stable d'une opération, pour ne jamais l'importer deux fois. */
@@ -261,8 +277,12 @@ const fullLabel = (tx) => [tx.label, tx.name].filter(Boolean).join(' ');
 export function targetsFor(state, tx) {
   const key = tx.date.slice(0, 7);
   if (tx.credit) return state.items.filter((i) => i.cat === 'revenu' && itemApplies(i, key));
-  return state.items.filter((i) => i.cat !== 'revenu' && itemApplies(i, key));
+  const late = lateLines(state, key).map((x) => x.it).filter((i) => i.cat !== 'revenu' && i.rec === 'ponctuel');
+  return [...state.items.filter((i) => i.cat !== 'revenu' && itemApplies(i, key)), ...late];
 }
+
+/** Mois réglé par une opération : le sien, ou celui d'une ligne ponctuelle restée impayée. */
+const dueMonth = (it, tx) => (it.rec === 'ponctuel' ? it.month : tx.date.slice(0, 7));
 
 /**
  * Cible proposée pour une opération :
@@ -294,7 +314,7 @@ export function suggest(state, tx) {
       const w = nameWords(it.name);
       const hit = w.findIndex((x) => l.includes(` ${x} `));
       if (hit < 0) return null;
-      const notPaid = !state.paid?.[paidKey(key, it.id)];
+      const notPaid = !state.paid?.[paidKey(dueMonth(it, tx), it.id)];
       return { it, score: (hit === 0 ? 4 : 2) + (it.rec === 'mensuel' ? 1 : 0) + (notPaid ? 1 : 0) + (Math.abs(it.amount - tx.amount) < 0.01 ? 3 : 0) };
     })
     .filter(Boolean)
@@ -339,8 +359,10 @@ export function proposeRows(state, txs) {
     const dates = [tx.date, purchaseDate(tx)].filter(Boolean);
     const gap = (e) => Math.min(...dates.map((d) => dayGap(d, e.date)));
     const near = manual.filter((e) => Math.abs(e.amount - tx.amount) < 0.005 && gap(e) <= 3).sort((a, b) => gap(a) - gap(b))[0];
-    if (near) { manual.splice(manual.indexOf(near), 1); return true; }
-    const k = paidKey(tx.date.slice(0, 7), s.target);
+    if (near) { manual.splice(manual.indexOf(near), 1); return { expenseId: near.id }; }
+    const it = state.items.find((i) => i.id === s.target);
+    if (!it) return false;
+    const k = paidKey(dueMonth(it, tx), it.id);
     const p = state.paid?.[k];
     if (!p || p.bankId || usedPaid.has(k) || Math.abs(p.amount - tx.amount) >= 0.005) return false;
     usedPaid.add(k);
@@ -348,9 +370,50 @@ export function proposeRows(state, txs) {
   };
   return txs.map((tx) => {
     const s = suggest(state, tx);
-    const r = s.why !== 'closed' && isKnown(tx, s) ? { target: 'ignore', why: 'known' } : s;
-    return { tx, suggested: r.target, why: r.why, target: r.target };
+    const known = s.why !== 'closed' && isKnown(tx, s);
+    const r = known ? { target: 'ignore', why: 'known' } : s;
+    return { tx, suggested: r.target, why: r.why, target: r.target, ...(known.expenseId ? { expenseId: known.expenseId } : {}) };
   });
+}
+
+/* ---------- Abonnements ---------- */
+const SUBSCRIPTIONS = [
+  ['cinepass', 'Pathé CinéPass'], ['netflix', 'Netflix'], ['spotify', 'Spotify'], ['deezer', 'Deezer'], ['disney plus', 'Disney+'],
+  ['prime video', 'Prime Video'], ['youtube premium', 'YouTube Premium'], ['twitch', 'Twitch'], ['claude', 'Claude'], ['openai', 'ChatGPT'],
+  ['chatgpt', 'ChatGPT'], ['icloud', 'iCloud'], ['basic fit', 'Basic-Fit'], ['fitness park', 'Fitness Park'],
+];
+
+/** Abonnements connus vus dans le relevé et qui n'ont pas encore de ligne dans le budget : [{ name, amount, date }]. */
+export function findSubscriptions(state, txs) {
+  const found = new Map();
+  for (const tx of txs) {
+    if (tx.credit) continue;
+    const l = ` ${clean(fullLabel(tx))} `;
+    const sub = SUBSCRIPTIONS.find(([w]) => l.includes(` ${w} `));
+    if (!sub) continue;
+    const name = sub[1];
+    const words = clean(name);
+    if (state.items.some((i) => clean(i.name).includes(words) || clean(i.name).includes(sub[0]))) continue;
+    found.set(name, { name, amount: tx.amount, date: tx.date }); // le prélèvement le plus récent donne le prix
+  }
+  return [...found.values()];
+}
+
+/** Ajoute des abonnements comme charges mensuelles, à partir du mois suivant leur dernier prélèvement. */
+export const addSubscriptions = (state, subs) => ({
+  ...state,
+  items: [...state.items, ...subs.map((x) => ({ id: uid(), name: x.name, amount: x.amount, cat: 'fixe', rec: 'mensuel', from: addMonths(x.date.slice(0, 7), 1), day: Number(x.date.slice(8, 10)) }))],
+});
+
+/**
+ * Recale l'argent réel après un import : solde du relevé, moins les dépenses saisies à la main que la banque
+ * n'a pas encore passées (celles des 3 derniers jours du relevé ou d'après, sans opération correspondante).
+ */
+export function cashFromStatement(state, balance, aside, now = new Date()) {
+  const pending = state.expenses
+    .filter((e) => !e.bankId && !String(e.id).startsWith(REAL_STATEMENT.idPrefix) && (e.date > balance.date || dayGap(e.date, balance.date) <= 3))
+    .reduce((a, e) => a + e.amount, 0);
+  return setCash(state, { bank: Math.round((balance.amount - pending) * 100) / 100, aside, at: balance.date }, now);
 }
 
 /**
@@ -358,7 +421,9 @@ export function proposeRows(state, txs) {
  * Quand la cible choisie diffère de la proposition, on retient la règle « mot-clé → cible » pour la prochaine fois.
  */
 export function applyImport(state, rows) {
-  const expenses = [...state.expenses];
+  // Une dépense saisie à la main et retrouvée dans le relevé garde le lien, pour ne plus jamais servir deux fois.
+  const links = new Map(rows.filter((r) => r.expenseId && r.target === 'ignore').map((r) => [r.expenseId, r.tx.id]));
+  const expenses = state.expenses.map((e) => (links.has(e.id) ? { ...e, bankId: links.get(e.id) } : e));
   const paid = { ...state.paid };
   const imported = new Set(state.imported || []);
   const importRules = { ...(state.importRules || {}) };
@@ -374,7 +439,7 @@ export function applyImport(state, rows) {
       expenses.push({ id: uid(), itemId: it ? it.id : null, amount: tx.amount, note: tx.name || prettyLabel(tx.label), date: tx.date, bankId: tx.id });
       count++;
     } else if (it) {
-      const k = paidKey(tx.date.slice(0, 7), it.id);
+      const k = paidKey(dueMonth(it, tx), it.id);
       const prev = paid[k];
       // Deux prélèvements pour la même ligne le même mois : on additionne.
       paid[k] = { at: `${tx.date}T12:00:00.000Z`, amount: Math.round(((prev?.bankId ? prev.amount : 0) + tx.amount) * 100) / 100, bankId: tx.id };

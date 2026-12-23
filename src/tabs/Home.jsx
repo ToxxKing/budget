@@ -1,8 +1,9 @@
-import { ChevronRight, ShoppingCart, CloudUpload, Smartphone, X, Lock } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, ChevronRight, Wallet, ShoppingCart, CloudUpload, Smartphone, X, Lock } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { eur } from '../lib/format';
 import { monthKeyOf, monthName, todayKey, daysInMonth } from '../lib/dates';
-import { canClose, projectsView, salaryAt, spendable } from '../lib/engine';
+import { canClose, cashNow, projectsView, salaryAt, spendDetail, spendable } from '../lib/engine';
 import { isIOS, isStandalone } from '../lib/storage';
 import { AnimatedNumber } from '../components/motion';
 
@@ -28,6 +29,10 @@ export default function Home() {
   const { state, updateMeta, backupNow, openSheet, go } = useApp();
   const now = new Date();
   const sp = spendable(state, now);
+  const [showDetail, setShowDetail] = useState(false);
+  const detail = sp.protects ? spendDetail(state, now) : null;
+  const until = monthName(sp.low.key).toLowerCase();
+  const have = cashNow(state, now);
   const next = projectsView(state, now).find((p) => !p.item.maybe);
   const payKey = monthKeyOf(sp.payday);
   const nextPay = salaryAt(state, payKey);
@@ -86,15 +91,38 @@ export default function Home() {
 
       {/* La grande question : combien je peux dépenser ? */}
       <section className="rounded-[28px] bg-blue text-white px-5 pt-5 pb-[18px]">
-        <div className="text-[14px] font-bold text-white/85">{negative ? 'Attention, il te manque' : `Tu peux dépenser jusqu'au ${dayMonth(sp.payday)}`}</div>
+        <div className="text-[14px] font-bold text-white/85">{negative ? `Fin ${until}, il te manquera` : `Tu peux dépenser jusqu'au ${dayMonth(sp.payday)}`}</div>
         <AnimatedNumber value={Math.abs(sp.amount)} format={(v) => eur(v, 0)} className="num block mt-1 text-[clamp(56px,19vw,76px)] font-extrabold tracking-[-0.04em] leading-none" />
         <div className="mt-3 flex items-center justify-between gap-2 flex-wrap">
           {negative
-            ? <div className="text-[15px] font-bold">pour tenir tes projets. Regarde l'onglet Projets.</div>
+            ? <div className="text-[15px] font-bold">une fois tout payé, projets compris. Garde ou gagne cette somme d'ici là, et ça passe.</div>
             : <div className="text-[16px] font-bold">soit <span className="text-lime">{eur(sp.perDay, 0)} par jour</span></div>}
           {sp.protects && !negative && <div className="rounded-full bg-white/15 px-3 py-1.5 text-[13px] font-bold">Projets déjà mis à part</div>}
         </div>
+        {detail && (
+          <>
+            <button onClick={() => setShowDetail(!showDetail)} aria-expanded={showDetail} className="mt-3 -mb-1 min-h-[44px] w-full flex items-center justify-between text-[14px] font-bold text-white/90">
+              {showDetail ? 'Masquer le calcul' : 'Voir le calcul'} <ChevronDown size={18} className={`transition-transform ${showDetail ? 'rotate-180' : ''}`} />
+            </button>
+            {showDetail && (
+              <dl className="num text-[15px] font-semibold">
+                {[['Ce que tu as aujourd\'hui', detail.have], [`Ce qui rentre d'ici fin ${until}`, detail.income], ['Factures, dettes et vie courante', -detail.bills], ['Tes projets', -detail.projects]].map(([l, v]) => (
+                  <div key={l} className="flex justify-between gap-3 py-1.5 border-t border-white/15"><dt className="text-white/85">{l}</dt><dd>{v < 0 ? '−' : ''}{eur(Math.abs(v), 0)}</dd></div>
+                ))}
+                <div className="flex justify-between gap-3 py-1.5 border-t border-white/40 font-extrabold"><dt>{negative ? 'Il manque' : 'Il reste'}</dt><dd>{eur(Math.abs(detail.amount), 0)}</dd></div>
+              </dl>
+            )}
+          </>
+        )}
       </section>
+
+      <button onClick={() => openSheet('cash')} className="press rounded-[24px] bg-card px-[18px] py-3.5 flex items-center gap-3 text-left">
+        <Wallet size={22} className="text-accent shrink-0" />
+        {state.cash
+          ? <span className="flex-1 min-w-0 text-[14px] font-semibold text-muted">Compte <b className="num text-fg">{eur(have - state.cash.aside, 0)}</b> · de côté <b className="num text-fg">{eur(state.cash.aside, 0)}</b></span>
+          : <span className="flex-1 min-w-0 text-[14px]"><b className="block">Dis-moi combien tu as vraiment</b><span className="text-muted">Le montant au-dessus sera plus juste.</span></span>}
+        <ChevronRight size={18} className="text-faint" />
+      </button>
 
       <div className="grid grid-cols-2 gap-3">
         <button onClick={() => go(state.settings.mission ? 'paie' : 'budget')} className="press rounded-[24px] bg-gold text-gold-ink p-4 min-h-[150px] flex flex-col text-left">

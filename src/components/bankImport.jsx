@@ -2,11 +2,11 @@ import { useMemo, useRef, useState } from 'react';
 import { Landmark, Upload, AlertTriangle, Sparkles, Check } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { CATS } from '../lib/defaults';
-import { eur } from '../lib/format';
+import { eur, parseAmount, toInput } from '../lib/format';
 import { formatDay, monthLabel } from '../lib/dates';
-import { isEnvelope } from '../lib/engine';
-import { applyImport, decodeBytes, importedIds, parseStatement, proposeRows, targetsFor } from '../lib/bankImport';
-import { Sheet, PrimaryBtn, GhostBtn, Chip } from './ui';
+import { asideGuess, isEnvelope } from '../lib/engine';
+import { addSubscriptions, applyImport, cashFromStatement, decodeBytes, findSubscriptions, importedIds, parseStatement, proposeRows, statementBalance, targetsFor } from '../lib/bankImport';
+import { Sheet, Field, PrimaryBtn, GhostBtn, Chip } from './ui';
 
 const WHY = { rule: 'appris', name: 'reconnu', shop: 'enseigne', known: 'déjà compté' };
 
@@ -30,6 +30,9 @@ export function BankImportSheet() {
   const [err, setErr] = useState('');
   const [showCredits, setShowCredits] = useState(false);
   const [showKnown, setShowKnown] = useState(false);
+  const [balance, setBalance] = useState(null); // solde du compte lu dans le relevé
+  const [aside, setAside] = useState('');
+  const [subs, setSubs] = useState([]); // abonnements repérés : [{ name, amount, date, on }]
 
   const close = () => { setRows(null); setErr(''); setSkipped(0); closeSheet(); };
 
@@ -45,6 +48,9 @@ export function BankImportSheet() {
       const fresh = all.filter((t) => !done.has(t.id));
       setSkipped(all.length - fresh.length);
       setRows(proposeRows(state, fresh));
+      setBalance(statementBalance(text));
+      setAside(toInput(asideGuess(state)));
+      setSubs(findSubscriptions(state, fresh).map((x) => ({ ...x, on: true })));
       setShowKnown(false);
       setShowCredits(false);
       setErr('');
@@ -66,7 +72,10 @@ export function BankImportSheet() {
   const range = rows?.length ? `du ${formatDay(rows[0].tx.date, { day: 'numeric', month: 'short' })} au ${formatDay(rows.at(-1).tx.date, { day: 'numeric', month: 'short' })}` : '';
 
   const confirm = () => {
-    updateUndoable((s) => applyImport(s, rows).state, `${toImport} opération${toImport > 1 ? 's' : ''} importée${toImport > 1 ? 's' : ''}`, 'good');
+    updateUndoable((s) => {
+      const next = addSubscriptions(applyImport(s, rows).state, subs.filter((x) => x.on));
+      return balance ? cashFromStatement(next, balance, parseAmount(aside)) : next;
+    }, toImport ? `${toImport} opération${toImport > 1 ? 's' : ''} importée${toImport > 1 ? 's' : ''}` : 'Appli à jour', 'good');
     close();
   };
 
@@ -100,6 +109,30 @@ export function BankImportSheet() {
           <p className="text-[14px] text-muted mb-3">
             {rows.length} opération{rows.length > 1 ? 's' : ''} ({range}){skipped ? `, ${skipped} déjà importée${skipped > 1 ? 's' : ''}` : ''}. {known === rows.length ? 'Tout est déjà compté dans ton budget, il n\'y a rien à importer.' : 'Vérifie la catégorie de chacune.'}
           </p>
+          {balance && (
+            <div className="card p-4 mb-3">
+              <div className="flex items-baseline justify-between gap-2 mb-3">
+                <span className="text-[14px] text-muted">Sur ton compte le {formatDay(balance.date, { day: 'numeric', month: 'long' })}</span>
+                <span className="num text-[18px] font-bold">{eur(balance.amount)}</span>
+              </div>
+              <Field label="Argent de côté pour tes projets (€)" hint="Ce que tu gardes ailleurs que sur ce compte : espèces, autre banque… Corrige si besoin.">
+                <input id="bank-aside" inputMode="decimal" value={aside} onChange={(e) => setAside(e.target.value)} placeholder="0" className="input num w-full font-bold" />
+              </Field>
+            </div>
+          )}
+          {subs.length > 0 && (
+            <div className="card p-4 mb-3">
+              <div className="text-[14px] font-semibold">Abonnements absents de ton budget</div>
+              <div className="text-[13px] text-muted mb-2">Cochés, ils seront comptés chaque mois.</div>
+              {subs.map((x) => (
+                <label key={x.name} className="flex items-center gap-3 min-h-[44px] text-[15px]">
+                  <input type="checkbox" checked={x.on} onChange={() => setSubs((l) => l.map((y) => (y.name === x.name ? { ...y, on: !y.on } : y)))} className="h-5 w-5 accent-[#c8f560]" />
+                  <span className="flex-1">{x.name}</span>
+                  <span className="num font-semibold">{eur(x.amount)}</span>
+                </label>
+              ))}
+            </div>
+          )}
           {known > 0 && (
             <button onClick={() => setShowKnown(!showKnown)} className="card p-3.5 mb-3 w-full flex items-center gap-3 text-left text-[14px]">
               <Check size={18} className="text-good shrink-0" />
@@ -144,7 +177,7 @@ export function BankImportSheet() {
           )}
           <p className="mb-3 text-[12px] text-faint">Le salaire est déjà compté dans ton budget : laisse-le sur « Ignorer ». Un prélèvement relié à une charge fixe la coche comme payée, au montant réel. Les mois de {[...new Set(rows.map((r) => r.tx.date.slice(0, 7)))].map((k) => monthLabel(k).toLowerCase()).join(', ')} seront mis à jour.</p>
           <div className="sticky bottom-0 bg-card pt-2 pb-1">
-            <PrimaryBtn onClick={confirm} disabled={!toImport}>Importer {toImport} opération{toImport > 1 ? 's' : ''}{total ? ` · ${eur(total, 0)}` : ''}</PrimaryBtn>
+            <PrimaryBtn onClick={confirm} disabled={!toImport && !balance && !subs.some((x) => x.on)}>{toImport ? `Importer ${toImport} opération${toImport > 1 ? 's' : ''}${total ? ` · ${eur(total, 0)}` : ''}` : 'Mettre à jour mon budget'}</PrimaryBtn>
           </div>
         </>
       )}

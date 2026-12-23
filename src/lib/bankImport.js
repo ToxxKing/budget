@@ -14,8 +14,8 @@
  *  - charge fixe, dette, épargne, revenu    → la ligne est cochée « payée » / « reçue » au montant réel
  */
 import { REAL_STATEMENT } from './defaults';
-import { expenseTarget, isEnvelope, itemApplies, lateLines, paidKey, setCash } from './engine';
-import { addMonths } from './dates';
+import { cashNow, expenseTarget, isEnvelope, itemApplies, lateLines, paidKey, setCash } from './engine';
+import { addMonths, daysInMonth } from './dates';
 import { uid } from './format';
 
 /* ---------- Lecture du fichier ---------- */
@@ -383,20 +383,24 @@ const SUBSCRIPTIONS = [
   ['chatgpt', 'ChatGPT'], ['icloud', 'iCloud'], ['basic fit', 'Basic-Fit'], ['fitness park', 'Fitness Park'],
 ];
 
-/** Abonnements connus vus dans le relevé et qui n'ont pas encore de ligne dans le budget : [{ name, amount, date }]. */
-export function findSubscriptions(state, txs) {
+/** Abonnements connus vus dans le relevé, qu'ils soient dans le budget ou non : [{ word, name, amount, date }]. */
+function subscriptionsIn(txs) {
   const found = new Map();
   for (const tx of txs) {
     if (tx.credit) continue;
     const l = ` ${clean(fullLabel(tx))} `;
     const sub = SUBSCRIPTIONS.find(([w]) => l.includes(` ${w} `));
-    if (!sub) continue;
-    const name = sub[1];
-    const words = clean(name);
-    if (state.items.some((i) => clean(i.name).includes(words) || clean(i.name).includes(sub[0]))) continue;
-    found.set(name, { name, amount: tx.amount, date: tx.date }); // le prélèvement le plus récent donne le prix
+    if (sub) found.set(sub[1], { word: sub[0], name: sub[1], amount: tx.amount, date: tx.date }); // le prélèvement le plus récent donne le prix
   }
   return [...found.values()];
+}
+
+/** Ceux qui n'ont pas encore de ligne dans le budget, et que l'appli n'a pas déjà proposés : [{ name, amount, date }]. */
+export function findSubscriptions(state, txs) {
+  const has = (w) => state.items.some((i) => clean(i.name).includes(w));
+  return subscriptionsIn(txs)
+    .filter((x) => !state.seenSubs?.includes(x.name) && !has(clean(x.name)) && !has(x.word))
+    .map(({ name, amount, date }) => ({ name, amount, date }));
 }
 
 /** Ajoute des abonnements comme charges mensuelles, à partir du mois suivant leur dernier prélèvement. */
@@ -404,6 +408,82 @@ export const addSubscriptions = (state, subs) => ({
   ...state,
   items: [...state.items, ...subs.map((x) => ({ id: uid(), name: x.name, amount: x.amount, cat: 'fixe', rec: 'mensuel', from: addMonths(x.date.slice(0, 7), 1), day: Number(x.date.slice(8, 10)) }))],
 });
+
+/* ---------- Dépenses perso du mois prochain, d'après le relevé ---------- */
+const MIN_DAYS = 7; // en dessous, le relevé est trop court pour en tirer un mois
+const BIG = 100; // un achat plus gros est exceptionnel : il ne fait pas partie du quotidien
+const FUEL = ['totalenergies', 'total', 'esso', 'shell', 'bp', 'avia'];
+const RIDES = ['yego', 'cooltra', 'lime', 'dott'];
+
+/**
+ * Dépenses du quotidien au rythme du relevé, ramenées à un mois entier (arrondi aux 10 € supérieurs).
+ * state contient déjà les opérations importées, avec les corrections de l'utilisateur. Ne comptent pas :
+ * les abonnements, ce qui a sa propre ligne (essence, trajets remplacés par le scooter), les virements vers soi, les gros achats.
+ * Renvoie { itemId, before, amount, spent, days, key }, ou null s'il n'y a rien à changer.
+ */
+export function dailyFromStatement(state, txs) {
+  if (!txs.length) return null;
+  const dates = txs.map((t) => t.date).sort();
+  const from = dates[0]; const to = dates.at(-1);
+  const days = dayGap(from, to) + 1;
+  if (days < MIN_DAYS) return null;
+  const key = addMonths(to.slice(0, 7), 1);
+  const lines = state.items.filter((i) => i.cat === 'vie' && i.rec === 'mensuel' && itemApplies(i, key));
+  if (lines.length > 1) return null; // budget détaillé en plusieurs lignes : on ne sait pas laquelle adapter
+  const line = lines[0];
+  // Montant changé à la main depuis le dernier calcul : on n'y touche plus.
+  if (line && state.autoDaily != null && line.amount !== state.autoDaily) return null;
+
+  const fixed = state.items.filter((i) => i.cat === 'fixe' && itemApplies(i, key)).map((i) => clean(i.name));
+  const covered = [
+    ...(fixed.some((n) => /essence|carburant/.test(n)) ? FUEL : []),
+    ...(fixed.some((n) => /scooter|moto/.test(n)) ? RIDES : []),
+  ];
+  const me = clean(state.settings.firstName);
+  const subs = subscriptionsIn(txs);
+  const cats = new Map(state.items.map((i) => [i.id, i.cat]));
+  let spent = 0;
+  for (const e of state.expenses) {
+    if (e.date < from || e.date > to || e.amount >= BIG || (e.itemId && cats.get(e.itemId) !== 'vie')) continue;
+    const words = clean(e.note).split(' ');
+    if (words.some((w) => covered.includes(w)) || (me && words.includes(me)) || /vers moi/.test(clean(e.note))) continue;
+    const sub = subs.findIndex((x) => Math.abs(x.amount - e.amount) < 0.005 && dayGap(x.date, e.date) <= 3);
+    if (sub >= 0) { subs.splice(sub, 1); continue; }
+    spent += e.amount;
+  }
+  const amount = Math.ceil((spent / days) * daysInMonth(key) / 10) * 10;
+  if (!amount || amount === line?.amount) return null;
+  return { itemId: line?.id ?? null, before: line?.amount ?? 0, amount, spent: Math.round(spent * 100) / 100, days, key };
+}
+
+const setDaily = (state, d) => (d ? {
+  ...state,
+  autoDaily: d.amount,
+  items: d.itemId
+    ? state.items.map((i) => (i.id === d.itemId ? { ...i, amount: d.amount } : i))
+    : [...state.items, { id: uid(), name: 'Dépenses perso', amount: d.amount, cat: 'vie', rec: 'mensuel', from: d.key, rollover: 'save' }],
+} : state);
+
+/**
+ * Import complet : opérations, abonnements, dépenses perso du mois prochain, argent réel.
+ * txs = toutes les opérations du fichier (même déjà importées), rows = les nouvelles avec leur cible.
+ * Renvoie { state, daily } ; daily décrit le nouveau montant des dépenses perso, s'il change.
+ */
+export function importStatement(state, { txs, rows, subs = [], balance = null, aside = 0 }, now = new Date()) {
+  const imported = applyImport(state, rows).state;
+  const daily = dailyFromStatement(imported, txs);
+  let next = addSubscriptions(setDaily(imported, daily), subs.filter((x) => x.on !== false));
+  if (subs.length) next = { ...next, seenSubs: [...new Set([...(state.seenSubs || []), ...subs.map((x) => x.name)])] };
+  if (balance && usesBalance(state, balance, rows)) next = cashFromStatement(next, balance, aside, now);
+  else if (state.cash) {
+    // L'argent réel a été saisi après ce relevé : ces opérations y sont déjà, il ne bouge pas.
+    next = setCash(next, { ...state.cash, bank: Math.round((cashNow(state, now) - state.cash.aside) * 100) / 100 }, now);
+  }
+  return { state: next, daily };
+}
+
+/** Le solde du relevé sert sauf si l'appli en connaît déjà un aussi récent et que le fichier n'apporte rien. */
+export const usesBalance = (state, balance, rows) => !state.cash || balance.date > state.cash.at || (balance.date === state.cash.at && rows.length > 0);
 
 /**
  * Recale l'argent réel après un import : solde du relevé, moins les dépenses saisies à la main que la banque

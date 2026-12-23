@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { defaultState } from './defaults';
 import { buildClosing, cashNow, currentCapital, lateLines, leftoverBefore, projectsView, setCash, spendDetail, spendable } from './engine';
-import { applyImport, addSubscriptions, cashFromStatement, findSubscriptions, proposeRows, statementBalance, suggest } from './bankImport';
+import { applyImport, addSubscriptions, cashFromStatement, findSubscriptions, importStatement, importedIds, proposeRows, statementBalance, suggest } from './bankImport';
 
 const dec23 = new Date(2026, 11, 23, 12);
 const jan5 = new Date(2027, 0, 5, 12);
@@ -101,5 +101,48 @@ describe('l\'argent réel', () => {
     const s2 = addSubscriptions(s, subs);
     expect(s2.items.at(-1)).toMatchObject({ name: 'Netflix', from: '2027-01', rec: 'mensuel', cat: 'fixe', day: 10 });
     expect(findSubscriptions(s2, [tx('CARTE NETFLIX.COM', 13.5)])).toEqual([]);
+  });
+});
+
+describe('le budget s\'adapte au relevé', () => {
+  // Opérations inventées, du 5 au 14 janvier (10 jours) ; février a 28 jours.
+  const tx = (date, name, amount) => ({ id: `${date}${name}${amount}`, label: `CARTE ${name}`, name, amount, credit: false, date: `2027-01-${date}` });
+  const txs = [tx('05', 'Snack', 40), tx('08', 'Librairie', 60), tx('09', 'Netflix', 13.5), tx('10', 'Yego', 20), tx('11', 'Esso', 30), tx('12', 'Mohamed', 15), tx('13', 'Meuble', 250), tx('14', 'Snack', 5)];
+  const run = (s, list = txs, extra = {}) => importStatement(s, { txs: list, rows: proposeRows(s, list.filter((t) => !importedIds(s).has(t.id))), subs: findSubscriptions(s, list), ...extra }, jan15);
+  const perso = (s) => s.items.find((i) => i.id === 'perso').amount;
+
+  it('le quotidien est ramené au mois : ni abonnement, ni gros achat, ni ce qui a déjà sa ligne', () => {
+    const { state, daily } = run(defaultState());
+    expect(daily).toMatchObject({ before: 150, amount: 300, spent: 105, days: 10, key: '2027-02' }); // 105 / 10 × 28 = 294
+    expect(perso(state)).toBe(300);
+    expect(state.items.some((i) => i.name === 'Netflix')).toBe(true);
+  });
+
+  it('marche aussi quand les opérations sont déjà importées, et ne se répète pas', () => {
+    const s = defaultState();
+    const before = applyImport(s, proposeRows(s, txs)).state;
+    const once = run(before);
+    expect(perso(once.state)).toBe(300);
+    const twice = run(once.state);
+    expect(twice.daily).toBe(null);
+    expect(twice.state.items).toEqual(once.state.items);
+  });
+
+  it('un montant changé à la main ou un abonnement supprimé est respecté', () => {
+    const { state } = run(defaultState());
+    const s = { ...state, items: state.items.filter((i) => i.name !== 'Netflix').map((i) => (i.id === 'perso' ? { ...i, amount: 200 } : i)) };
+    const again = run(s).state;
+    expect(perso(again)).toBe(200);
+    expect(again.items.some((i) => i.name === 'Netflix')).toBe(false);
+  });
+
+  it('un relevé trop court ne change rien', () => {
+    expect(run(defaultState(), txs.slice(0, 2)).daily).toBe(null);
+  });
+
+  it('un ancien relevé ne remplace pas l\'argent saisi depuis', () => {
+    const s = setCash(defaultState(), { bank: 500, aside: 100, at: '2027-01-15' }, jan15);
+    expect(cashNow(run(s, txs, { balance: { amount: 50, date: '2027-01-14' }, aside: 100 }).state, jan15)).toBeCloseTo(600);
+    expect(cashNow(run(defaultState(), txs, { balance: { amount: 50, date: '2027-01-14' }, aside: 100 }).state, jan15)).toBeCloseTo(150);
   });
 });

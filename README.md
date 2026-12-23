@@ -25,6 +25,10 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.9
+- L'import adapte le budget tout seul : les dépenses perso des mois suivants sont calculées au rythme réel du relevé, et les abonnements absents sont ajoutés. Tout reste modifiable, et un montant changé à la main n'est plus recalculé.
+- Un relevé déjà importé peut être rechoisi pour adapter le budget, sans rien compter deux fois.
+
 ## Nouveautés de la version 4.8
 - « Mon argent aujourd'hui » : l'appli part du vrai solde du compte et de l'argent de côté. Un relevé BoursoBank met le solde à jour tout seul.
 - L'accueil montre le calcul (ce que tu as, ce qui rentre, ce qui sort, les projets) et explique plus simplement quand il manque de l'argent.

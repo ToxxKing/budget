@@ -3,7 +3,7 @@ import { Landmark, SlidersHorizontal, Check, ChevronLeft, ChevronRight, Lock, Un
 import { useApp } from '../lib/store';
 import { CATS } from '../lib/defaults';
 import { eur } from '../lib/format';
-import { addMonths, clampKey, daysInMonth, formatDay, monthLabel, todayKey, monthName } from '../lib/dates';
+import { addMonths, clampKey, formatDay, monthLabel, todayKey, monthName } from '../lib/dates';
 import { canClose, dueInfo, forecastMonth, lastClosedMonth, lateLines, paidKey, planMonth, salaryAt } from '../lib/engine';
 import { missionPays } from '../lib/paie';
 import { isIOS, isStandalone } from '../lib/storage';
@@ -37,7 +37,6 @@ export default function Depenses() {
   const snap = state.months[key];
   const isCurrent = key === tKey;
   const live = isCurrent && !snap;
-  const monthDaysLeft = daysInMonth(key) - now.getDate();
 
   // Bannières
   const lastBackup = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt) : null;
@@ -46,7 +45,7 @@ export default function Depenses() {
   const needBackup = changedSince && state.meta.updatedAt && (daysSince == null || daysSince >= state.settings.remindDays);
   const showInstall = !isStandalone() && isIOS() && !state.meta.installHintDismissed;
   const closable = canClose(state, key, now);
-  const closeSoon = closable && (key < tKey || monthDaysLeft <= 3);
+  const closeSoon = closable;
 
   // Échéances : charges, dettes, virement épargne, revenus annexes
   const dues = [...plan.lines, ...plan.savingsLines, ...plan.incomes]
@@ -108,7 +107,7 @@ export default function Depenses() {
           {closeSoon && (
             <button onClick={() => openSheet('close', { key })} className="press w-full rounded-2xl p-4 flex items-center gap-3 text-left" style={{ background: 'rgba(200,245,96,.12)', border: '1px solid rgba(200,245,96,.35)' }}>
               <Lock size={20} className="text-accent shrink-0" />
-              <div className="flex-1 text-[14px]"><div className="font-semibold">{key < tKey ? `${monthName(key)} est terminé` : `Plus que ${monthDaysLeft + 1} jours en ${monthName(key).toLowerCase()}`}</div><div className="text-muted">Clôture le mois pour voir ce que tu as vraiment épargné.</div></div>
+              <div className="flex-1 text-[14px]"><div className="font-semibold">{monthName(key)} est terminé</div><div className="text-muted">Clôture le mois pour voir ce que tu as vraiment épargné.</div></div>
               <Go size={18} className="text-faint" />
             </button>
           )}
@@ -251,13 +250,6 @@ export default function Depenses() {
       )}
 
       {/* Clôture */}
-      {closable && !closeSoon && (
-        <button onClick={() => openSheet('close', { key })} className="mt-4 w-full card p-4 flex items-center gap-3 text-left">
-          <Lock size={20} className="text-accent shrink-0" />
-          <div className="flex-1"><div className="text-[15px] font-semibold">Clôturer {monthLabel(key).toLowerCase()}</div><div className="text-[13px] text-muted">Fige le réel, calcule l'épargne et les reports.</div></div>
-          <Go size={18} className="text-faint" />
-        </button>
-      )}
       {snap && (
         <div className="mt-4 card p-4 flex items-center gap-3">
           <Lock size={20} className="text-good shrink-0" />

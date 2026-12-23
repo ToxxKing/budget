@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { defaultState, migrate } from './defaults';
+import { reopenCurrentMonth } from './engine';
 import { loadState, saveState, requestPersistence } from './storage';
 import { backupFilename, shareOrDownload, toJSON } from './backup';
 import { uid } from './format';
@@ -22,7 +23,7 @@ export function StoreProvider({ children }) {
       const raw = await loadState();
       let s;
       try { s = raw ? migrate(raw) : defaultState(); } catch (e) { s = defaultState(); }
-      setState(s);
+      setState(reopenCurrentMonth(s));
       requestPersistence();
     })();
   }, []);

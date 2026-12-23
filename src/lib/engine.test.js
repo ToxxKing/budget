@@ -74,7 +74,8 @@ describe('clôture et report', () => {
   });
   it('on ne clôture que le premier mois ouvert déjà commencé', () => {
     const s = s0();
-    expect(canClose(s, '2026-11', new Date(2026, 10, 18))).toBe(true);
+    expect(canClose(s, '2026-11', new Date(2026, 10, 18))).toBe(false); // mois pas fini
+    expect(canClose(s, '2026-11', new Date(2026, 11, 1))).toBe(true);
     expect(canClose(s, '2026-12', new Date(2026, 10, 18))).toBe(false);
   });
 });

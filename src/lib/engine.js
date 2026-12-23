@@ -178,7 +178,30 @@ export function lastClosedMonth(state) {
   const open = firstOpenMonth(state);
   return open === state.settings.startMonth ? null : addMonths(open, -1);
 }
-export const canClose = (state, key, now = new Date()) => key === firstOpenMonth(state) && key <= todayKey(now);
+/** Un mois se clôture seulement une fois terminé : avant, les dépenses suivantes ne compteraient plus. */
+export const canClose = (state, key, now = new Date()) => key === firstOpenMonth(state) && key < todayKey(now);
+
+/**
+ * Rouvre le mois en cours s'il a été clôturé trop tôt (possible jusqu'à la v4.10) : ses dépenses comptent à nouveau.
+ * Ce que la clôture avait compté comme payé reste payé. Les opérations d'un relevé importé pendant ce temps
+ * n'avaient pas été ajoutées : elles redeviennent importables.
+ */
+export function reopenCurrentMonth(state, now = new Date()) {
+  const key = todayKey(now);
+  const early = Object.keys(state.months || {}).filter((k) => k >= key);
+  if (!early.length) return state;
+  const months = { ...state.months };
+  const paid = { ...state.paid };
+  for (const k of early) {
+    for (const id of months[k].assumed || []) {
+      const it = state.items.find((i) => i.id === id);
+      if (it && !paid[paidKey(k, id)]) paid[paidKey(k, id)] = { at: months[k].closedAt, amount: amountAt(it, k) };
+    }
+    delete months[k];
+  }
+  const lostImport = state.imported?.length > 0 && !state.expenses.some((e) => e.bankId);
+  return { ...state, months, paid, imported: [], ...(lostImport ? { autoDaily: null } : {}) };
+}
 
 export function buildClosing(state, key, { assumeUnpaid = true } = {}) {
   const plan = planMonth(state, key);
@@ -209,6 +232,7 @@ export function buildClosing(state, key, { assumeUnpaid = true } = {}) {
     income: act.income,
     byCat,
     spent,
+    recorded: round2(expensesOf(state, key).reduce((a, e) => a + e.amount, 0)),
     saved,
     carry,
     carryOut: round2(carryOut),
@@ -239,10 +263,11 @@ export function lateLines(state, cur) {
   return out;
 }
 
-/** Épargné d'un mois clôturé, corrigé par les lignes laissées en attente puis réglées. */
+/** Épargné d'un mois clôturé, corrigé par les lignes en attente réglées depuis et les dépenses ajoutées ou modifiées depuis. */
 function snapSaved(state, key) {
   const snap = state.months[key];
   let v = snap.saved;
+  if (snap.recorded != null) v += snap.recorded - expensesOf(state, key).reduce((a, e) => a + e.amount, 0);
   for (const id of snap.late || []) {
     const it = state.items.find((i) => i.id === id);
     const p = state.paid[paidKey(key, id)];

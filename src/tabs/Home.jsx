@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, ClipboardPaste, Wallet, ShoppingCart, CloudUpload, Smartphone, X, Lock } from 'lucide-react';
+import { ChevronDown, ChevronRight, ClipboardPaste, ShoppingCart, CloudUpload, Smartphone, X, Lock } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { eur } from '../lib/format';
-import { monthKeyOf, monthName, todayKey, daysInMonth } from '../lib/dates';
-import { canClose, cashNow, projectsView, salaryAt, spendDetail, spendable } from '../lib/engine';
+import { monthKeyOf, monthName, todayKey } from '../lib/dates';
+import { canClose, cashNow, expensesOf, firstOpenMonth, projectsView, salaryAt, spendDetail, spendable } from '../lib/engine';
 import { isIOS, isStandalone } from '../lib/storage';
 import { AnimatedNumber } from '../components/motion';
 import { usePasteImport } from '../components/bankImport';
@@ -50,7 +50,9 @@ export default function Home() {
   const needBackup = changedSince && state.meta.updatedAt && (daysSince == null || daysSince >= state.settings.remindDays);
   const showInstall = !isStandalone() && isIOS() && !state.meta.installHintDismissed;
   const tKey = todayKey(now);
-  const closeSoon = canClose(state, tKey, now) && daysInMonth(tKey) - now.getDate() <= 2;
+  const openKey = firstOpenMonth(state);
+  const closeSoon = canClose(state, openKey, now);
+  const spentMonth = expensesOf(state, tKey).reduce((a, e) => a + e.amount, 0);
   const negative = sp.amount < 0;
 
   return (
@@ -69,9 +71,9 @@ export default function Home() {
       {(showInstall || needBackup || closeSoon) && (
         <div className="space-y-2">
           {closeSoon && (
-            <button onClick={() => openSheet('close', { key: tKey })} className="press w-full rounded-[22px] bg-card p-4 flex items-center gap-3 text-left">
+            <button onClick={() => openSheet('close', { key: openKey })} className="press w-full rounded-[22px] bg-card p-4 flex items-center gap-3 text-left">
               <Lock size={20} className="text-accent shrink-0" />
-              <div className="flex-1 text-[14px]"><div className="font-bold">{monthName(tKey)} se termine</div><div className="text-muted">Clôture le mois pour figer ce que tu as vraiment dépensé.</div></div>
+              <div className="flex-1 text-[14px]"><div className="font-bold">{monthName(openKey)} est terminé</div><div className="text-muted">Clôture le mois pour figer ce que tu as vraiment dépensé.</div></div>
               <ChevronRight size={18} className="text-faint" />
             </button>
           )}
@@ -99,9 +101,24 @@ export default function Home() {
         </button>
       )}
 
+      {/* Aujourd'hui : l'argent sur le compte et les dépenses du mois en cours */}
+      <div className="grid grid-cols-2 gap-3">
+        <button onClick={() => openSheet('cash')} className="press rounded-[24px] bg-card p-4 flex flex-col text-left">
+          <span className="text-[13px] font-bold text-muted">Sur ton compte</span>
+          {state.cash
+            ? <><AnimatedNumber value={have - state.cash.aside} format={(v) => eur(v, 0)} className="num text-[26px] font-extrabold tracking-tight leading-tight" /><span className="num text-[12.5px] font-semibold text-muted">+ {eur(state.cash.aside, 0)} de côté</span></>
+            : <><span className="text-[18px] font-extrabold leading-tight mt-1 text-lime">Mettre mon solde</span><span className="mt-1 text-[12.5px] font-semibold text-muted">Il baissera à chaque dépense</span></>}
+        </button>
+        <button onClick={() => openSheet('expenses', { month: tKey })} className="press rounded-[24px] bg-card p-4 flex flex-col text-left">
+          <span className="text-[13px] font-bold text-muted">Dépensé en {monthName(tKey).toLowerCase()}</span>
+          <AnimatedNumber value={spentMonth} format={(v) => eur(v, 0)} className="num text-[26px] font-extrabold tracking-tight leading-tight" />
+          <span className="text-[12.5px] font-semibold text-muted">Voir mes dépenses</span>
+        </button>
+      </div>
+
       {/* La grande question : combien je peux dépenser ? */}
       <section className="rounded-[28px] bg-blue text-white px-5 pt-5 pb-[18px]">
-        <div className="text-[14px] font-bold text-white/85">{negative ? `Fin ${until}, il te manquera` : `Tu peux dépenser jusqu'au ${dayMonth(sp.payday)}`}</div>
+        <div className="text-[14px] font-bold text-white/85">{negative ? `Fin ${until}, il te manquera` : `Encore à dépenser avant ta paie du ${dayMonth(sp.payday)}`}</div>
         <AnimatedNumber value={Math.abs(sp.amount)} format={(v) => eur(v, 0)} className="num block mt-1 text-[clamp(56px,19vw,76px)] font-extrabold tracking-[-0.04em] leading-none" />
         <div className="mt-3 flex items-center justify-between gap-2 flex-wrap">
           {negative
@@ -125,14 +142,6 @@ export default function Home() {
           </>
         )}
       </section>
-
-      <button onClick={() => openSheet('cash')} className="press rounded-[24px] bg-card px-[18px] py-3.5 flex items-center gap-3 text-left">
-        <Wallet size={22} className="text-accent shrink-0" />
-        {state.cash
-          ? <span className="flex-1 min-w-0 text-[14px] font-semibold text-muted">Compte <b className="num text-fg">{eur(have - state.cash.aside, 0)}</b> · de côté <b className="num text-fg">{eur(state.cash.aside, 0)}</b></span>
-          : <span className="flex-1 min-w-0 text-[14px]"><b className="block">Dis-moi combien tu as vraiment</b><span className="text-muted">Le montant au-dessus sera plus juste.</span></span>}
-        <ChevronRight size={18} className="text-faint" />
-      </button>
 
       <div className="grid grid-cols-2 gap-3">
         <button onClick={() => go(state.settings.mission ? 'paie' : 'budget')} className="press rounded-[24px] bg-gold text-gold-ink p-4 min-h-[150px] flex flex-col text-left">

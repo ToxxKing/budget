@@ -1,7 +1,8 @@
+import { gzipSync } from 'node:zlib';
 import { describe, it, expect } from 'vitest';
 import { defaultState } from './defaults';
 import { buildClosing, cashNow, currentCapital, lateLines, leftoverBefore, projectsView, setCash, spendDetail, spendable } from './engine';
-import { applyImport, addSubscriptions, cashFromStatement, findSubscriptions, importStatement, importedIds, proposeRows, statementBalance, suggest } from './bankImport';
+import { applyImport, addSubscriptions, cashFromStatement, findSubscriptions, importPack, importStatement, importedIds, proposeRows, readPack, statementBalance, suggest } from './bankImport';
 
 const dec23 = new Date(2026, 11, 23, 12);
 const jan5 = new Date(2027, 0, 5, 12);
@@ -144,5 +145,27 @@ describe('le budget s\'adapte au relevé', () => {
     const s = setCash(defaultState(), { bank: 500, aside: 100, at: '2027-01-15' }, jan15);
     expect(cashNow(run(s, txs, { balance: { amount: 50, date: '2027-01-14' }, aside: 100 }).state, jan15)).toBeCloseTo(600);
     expect(cashNow(run(defaultState(), txs, { balance: { amount: 50, date: '2027-01-14' }, aside: 100 }).state, jan15)).toBeCloseTo(150);
+  });
+});
+
+describe('relevé préparé à coller', () => {
+  const csv = 'Date;Libellé;Libellé Suggéré;Solde;Solde\n2027-01-04;CARTE 04/01/27 SNACK CB*0000;Snack;-40,00;\n2027-01-13;CARTE 13/01/27 LIBRAIRIE CB*0000;Librairie;-60,00;90.00\n';
+  const code = (o) => `BUDGET1.${gzipSync(JSON.stringify(o)).toString('base64url')}.FIN`;
+
+  it('fait tout l\'import, même copié avec du texte autour et des retours à la ligne', async () => {
+    const pack = await readPack(`Voici ton texte :\n${code({ csv, aside: 700 }).replace(/(.{40})/g, '$1\n')}\nBonne journée`);
+    expect(pack).toEqual({ csv, aside: 700 });
+    const { state, daily, prepared } = importPack(defaultState(), pack, jan15);
+    expect(prepared.rows).toHaveLength(2);
+    expect(state.cash).toMatchObject({ bank: 90, aside: 700, at: '2027-01-13' });
+    expect(cashNow(state, jan15)).toBe(790);
+    expect(daily.amount).toBe(280); // 100 € en 10 jours, sur 28 jours
+    expect(importPack(state, pack, jan15).state.expenses).toEqual(state.expenses);
+  });
+
+  it('refuse un autre texte ou un texte coupé', async () => {
+    expect(await readPack('bonjour')).toBe(null);
+    expect(await readPack(code({ csv }).slice(0, -20))).toBe(null);
+    expect(await readPack(`${code({ csv }).slice(0, -30)}.FIN`)).toBe(null);
   });
 });

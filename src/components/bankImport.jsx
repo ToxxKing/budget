@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
-import { Landmark, Upload, AlertTriangle, Sparkles, Check } from 'lucide-react';
+import { ClipboardPaste, Landmark, Upload, AlertTriangle, Sparkles, Check } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { CATS } from '../lib/defaults';
 import { eur, parseAmount, toInput } from '../lib/format';
 import { formatDay, monthLabel } from '../lib/dates';
-import { asideGuess, isEnvelope } from '../lib/engine';
-import { decodeBytes, findSubscriptions, importStatement, importedIds, parseStatement, proposeRows, statementBalance, targetsFor, usesBalance } from '../lib/bankImport';
+import { asideGuess, cashNow, isEnvelope } from '../lib/engine';
+import { decodeBytes, importPack, importStatement, prepareImport, readPack, targetsFor } from '../lib/bankImport';
 import { Sheet, Field, PrimaryBtn, GhostBtn, Chip } from './ui';
 
 const WHY = { rule: 'appris', name: 'reconnu', shop: 'enseigne', known: 'déjà compté' };
@@ -25,6 +25,7 @@ export function BankImportSheet() {
   const { state, updateUndoable, sheet, closeSheet } = useApp();
   const open = sheet?.type === 'bank';
   const fileRef = useRef(null);
+  const { paste } = usePasteImport();
   const [rows, setRows] = useState(null); // [{ tx, suggested, why, target }]
   const [txs, setTxs] = useState([]); // toutes les opérations du fichier
   const [skipped, setSkipped] = useState(0);
@@ -43,17 +44,14 @@ export function BankImportSheet() {
     if (!f) return;
     try {
       const text = decodeBytes(await f.arrayBuffer());
-      const all = parseStatement(text);
-      if (!all.length) { setErr("Aucune opération trouvée. Vérifie que c'est bien un relevé au format CSV ou OFX."); setRows(null); return; }
-      const done = importedIds(state);
-      const fresh = all.filter((t) => !done.has(t.id));
-      setSkipped(all.length - fresh.length);
-      setRows(proposeRows(state, fresh));
-      const bal = statementBalance(text);
-      setTxs(all);
-      setBalance(bal && usesBalance(state, bal, fresh) ? bal : null);
+      const p = prepareImport(state, text);
+      if (!p) { setErr("Aucune opération trouvée. Vérifie que c'est bien un relevé au format CSV ou OFX."); setRows(null); return; }
+      setTxs(p.txs);
+      setSkipped(p.skipped);
+      setRows(p.rows);
+      setBalance(p.balance);
       setAside(toInput(asideGuess(state)));
-      setSubs(findSubscriptions(state, all).map((x) => ({ ...x, on: true })));
+      setSubs(p.subs);
       setShowKnown(false);
       setShowCredits(false);
       setErr('');
@@ -97,6 +95,7 @@ export function BankImportSheet() {
           </div>
           {err && <div className="mb-4 rounded-2xl border border-bad/40 bg-bad/10 p-4 text-[14px] text-bad flex gap-2"><AlertTriangle size={18} className="shrink-0" />{err}</div>}
           <PrimaryBtn onClick={() => fileRef.current?.click()}><Upload size={18} /> Choisir le relevé</PrimaryBtn>
+          <GhostBtn className="mt-3 w-full" onClick={paste}><ClipboardPaste size={18} /> Coller le texte de Claude</GhostBtn>
           <p className="mt-3 text-[12px] text-faint text-center">Le fichier est lu sur ton iPhone et n'est envoyé nulle part. Les opérations déjà importées ne sont jamais ajoutées deux fois.</p>
         </>
       )}
@@ -194,6 +193,65 @@ export function BankImportSheet() {
           </div>
         </>
       )}
+    </Sheet>
+  );
+}
+
+/**
+ * Bouton « Coller » : lit le presse-papiers et fait tout l'import d'un coup. Si l'iPhone refuse l'accès
+ * ou si le texte n'est pas le bon, la feuille s'ouvre avec une zone où le coller à la main.
+ */
+export function usePasteImport() {
+  const { state, updateUndoable, openSheet } = useApp();
+  const run = async (text) => {
+    const pack = await readPack(text);
+    const res = pack && importPack(state, pack);
+    if (!res) { openSheet('paste', { error: !!String(text ?? '').trim() }); return; }
+    updateUndoable(() => res.state, 'Relevé importé', 'good');
+    openSheet('paste', { before: state, count: res.prepared.rows.filter((r) => r.target !== 'ignore').length, subs: res.prepared.subs });
+  };
+  const paste = async () => {
+    let text = '';
+    try { text = await navigator.clipboard.readText(); } catch (e) { /* accès refusé : saisie à la main */ }
+    await run(text);
+  };
+  return { paste, run };
+}
+
+export function PasteSheet() {
+  const { state, sheet, closeSheet, replaceState, notify, go } = useApp();
+  const { run } = usePasteImport();
+  const [text, setText] = useState('');
+  const open = sheet?.type === 'paste';
+  if (!open) return null;
+  const { before, count, subs, error } = sheet.data;
+  const close = () => { setText(''); closeSheet(); };
+
+  if (before) {
+    const lines = [
+      ['Dépenses ajoutées', count],
+      state.cash && ['Sur ton compte', eur(cashNow(state) - state.cash.aside)],
+      state.cash && ['De côté pour tes projets', eur(state.cash.aside)],
+      state.autoDaily != null && ['Dépenses perso par mois', eur(state.autoDaily)],
+      subs.length > 0 && ['Abonnements ajoutés', subs.map((x) => x.name).join(', ')],
+    ].filter(Boolean);
+    return (
+      <Sheet open onClose={close} title="C'est fait">
+        <dl className="card divide-y divide-line mb-4 text-[15px]">
+          {lines.map(([l, v]) => <div key={l} className="flex justify-between gap-3 px-4 py-3"><dt className="text-muted">{l}</dt><dd className="num font-semibold text-right">{v}</dd></div>)}
+        </dl>
+        <PrimaryBtn onClick={() => { close(); go('home'); }}><Check size={18} /> Voir mon budget</PrimaryBtn>
+        <GhostBtn className="mt-3 w-full" onClick={() => { replaceState(before); close(); notify('Import annulé'); }}>Annuler cet import</GhostBtn>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet open onClose={close} title="Coller mon relevé">
+      {error && <div className="mb-4 rounded-2xl border border-bad/40 bg-bad/10 p-4 text-[14px] text-bad flex gap-2"><AlertTriangle size={18} className="shrink-0" />Ce n'est pas le bon texte. Copie celui préparé par Claude en entier, de BUDGET1 à FIN.</div>}
+      <Field label="Le texte préparé par Claude" hint="Appuie longtemps dans la case, puis choisis Coller.">
+        <textarea id="paste-text" value={text} onChange={(e) => setText(e.target.value)} rows={5} placeholder="BUDGET1…" className="input w-full !text-[16px]" />
+      </Field>
+      <PrimaryBtn onClick={() => run(text)} disabled={!text.trim()}>Importer</PrimaryBtn>
     </Sheet>
   );
 }

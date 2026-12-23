@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Wallet, ShoppingCart, CloudUpload, Smartphone, X, Lock } from 'lucide-react';
+import { ChevronDown, ChevronRight, ClipboardPaste, Wallet, ShoppingCart, CloudUpload, Smartphone, X, Lock } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { eur } from '../lib/format';
 import { monthKeyOf, monthName, todayKey, daysInMonth } from '../lib/dates';
 import { canClose, cashNow, projectsView, salaryAt, spendDetail, spendable } from '../lib/engine';
 import { isIOS, isStandalone } from '../lib/storage';
 import { AnimatedNumber } from '../components/motion';
+import { usePasteImport } from '../components/bankImport';
 
 export const dayMonth = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 
@@ -29,6 +30,7 @@ export default function Home() {
   const { state, updateMeta, backupNow, openSheet, go } = useApp();
   const now = new Date();
   const sp = spendable(state, now);
+  const { paste } = usePasteImport();
   const [showDetail, setShowDetail] = useState(false);
   const detail = sp.protects ? spendDetail(state, now) : null;
   const until = monthName(sp.low.key).toLowerCase();
@@ -87,6 +89,14 @@ export default function Home() {
             </button>
           )}
         </div>
+      )}
+
+      {/* Tant qu'aucun relevé n'a adapté le budget : import préparé par Claude, en un geste */}
+      {state.autoDaily == null && (
+        <button onClick={paste} className="press rounded-[24px] bg-lime text-lime-ink px-[18px] py-4 flex items-center gap-3 text-left">
+          <span className="h-11 w-11 rounded-[14px] bg-lime-ink text-lime grid place-items-center shrink-0"><ClipboardPaste size={22} /></span>
+          <span className="flex-1"><b className="block text-[18px] font-extrabold leading-tight">Coller mon relevé</b><span className="text-[13px] font-semibold">Copie le texte de Claude, puis touche ici</span></span>
+        </button>
       )}
 
       {/* La grande question : combien je peux dépenser ? */}

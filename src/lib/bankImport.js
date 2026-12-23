@@ -14,7 +14,7 @@
  *  - charge fixe, dette, épargne, revenu    → la ligne est cochée « payée » / « reçue » au montant réel
  */
 import { REAL_STATEMENT } from './defaults';
-import { cashNow, expenseTarget, isEnvelope, itemApplies, lateLines, paidKey, setCash } from './engine';
+import { asideGuess, cashNow, expenseTarget, isEnvelope, itemApplies, lateLines, paidKey, setCash } from './engine';
 import { addMonths, daysInMonth } from './dates';
 import { uid } from './format';
 
@@ -527,4 +527,46 @@ export function applyImport(state, rows) {
     }
   }
   return { state: { ...state, expenses, paid, imported: [...imported].slice(-5000), importRules }, count };
+}
+
+/** Tout ce que l'import propose pour le texte d'un relevé, avant validation. null si aucune opération n'est lisible. */
+export function prepareImport(state, text) {
+  const txs = parseStatement(text);
+  if (!txs.length) return null;
+  const done = importedIds(state);
+  const fresh = txs.filter((t) => !done.has(t.id));
+  const bal = statementBalance(text);
+  return {
+    txs,
+    rows: proposeRows(state, fresh),
+    skipped: txs.length - fresh.length,
+    balance: bal && usesBalance(state, bal, fresh) ? bal : null,
+    subs: findSubscriptions(state, txs).map((x) => ({ ...x, on: true })),
+  };
+}
+
+/* ---------- Relevé préparé, à coller ---------- */
+/**
+ * Lit un texte préparé hors de l'appli : « BUDGET1.<gzip en base64url>.FIN », qui contient { csv, aside }.
+ * Le texte autour, les espaces et les retours à la ligne ajoutés par une copie sont ignorés. null si ce n'en est pas un.
+ */
+export async function readPack(text) {
+  const m = String(text ?? '').match(/BUDGET1\.([\w\s-]+)\.FIN/);
+  if (!m) return null;
+  try {
+    const bin = atob(m[1].replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/'));
+    const stream = new Blob([Uint8Array.from(bin, (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const pack = JSON.parse(await new Response(stream).text());
+    return typeof pack?.csv === 'string' ? pack : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Import complet d'un relevé préparé, avec toutes les propositions acceptées : { state, daily, prepared }, ou null. */
+export function importPack(state, pack, now = new Date()) {
+  const prepared = prepareImport(state, pack.csv);
+  if (!prepared) return null;
+  const aside = Number.isFinite(pack.aside) ? pack.aside : asideGuess(state);
+  return { ...importStatement(state, { ...prepared, aside }, now), prepared };
 }

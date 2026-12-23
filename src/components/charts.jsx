@@ -104,7 +104,7 @@ export function LineChart({ base, sim, marks = [3000, 5000, 10000] }) {
         ))}
         {marks.map((t) => t <= maxV && (
           <g key={`m${t}`}>
-            <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="#3f3f46" strokeDasharray="5 4" />
+            <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="#3a7497" strokeDasharray="5 4" />
             <text x={W - P.r} y={y(t) - 4} textAnchor="end" fontSize="9.5" fill="var(--muted)">{eur(t)}</text>
           </g>
         ))}
@@ -115,7 +115,7 @@ export function LineChart({ base, sim, marks = [3000, 5000, 10000] }) {
         {base.map((d, i) => d.closed && <circle key={d.key} cx={x(i)} cy={y(d.capital)} r="3" fill="#8fa8ff" />)}
         <circle cx={x(n - 1)} cy={y(base[n - 1].capital)} r="4.5" fill="#8fa8ff" stroke="var(--bg)" strokeWidth="2" className="fade-late" />
         {base.map((d, i) => (i % 3 === 0 || i === n - 1) && <text key={`l${d.key}`} x={x(i)} y={H - 8} textAnchor="middle" fontSize="9.5" fill="var(--faint)">{monthShort(d.key)}</text>)}
-        {h && <><line x1={x(hover)} x2={x(hover)} y1={P.t} y2={H - P.b} stroke="#52525b" /><circle cx={x(hover)} cy={y(h.capital)} r="5" fill="#fff" /></>}
+        {h && <><line x1={x(hover)} x2={x(hover)} y1={P.t} y2={H - P.b} stroke="#6f9db8" /><circle cx={x(hover)} cy={y(h.capital)} r="5" fill="#fff" /></>}
       </svg>
     </div>
   );

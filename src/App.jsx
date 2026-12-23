@@ -55,7 +55,7 @@ function Shell() {
               return (
                 <div key="add" className="grid place-items-center">
                   <button onClick={() => openSheet('expense')} aria-label="Ajouter une dépense"
-                    className="add-btn press -mt-5 h-[58px] w-[58px] rounded-[20px] grid place-items-center text-lime-ink">
+                    className="add-btn press -mt-5 h-[58px] w-[58px] rounded-full grid place-items-center text-accent-ink">
                     <Plus size={30} strokeWidth={2.8} />
                   </button>
                 </div>
@@ -84,7 +84,7 @@ function Shell() {
           </span>
           <span className="truncate py-1">{toast.msg}</span>
           {toast.action ? (
-            <button onClick={toast.action.run} className="ml-1 min-h-[36px] shrink-0 rounded-full bg-bg/10 px-3 text-[14px] font-bold text-[#6b1530]">{toast.action.label}</button>
+            <button onClick={toast.action.run} className="ml-1 min-h-[36px] shrink-0 rounded-full bg-bg/10 px-3 text-[14px] font-bold text-bg">{toast.action.label}</button>
           ) : <span className="w-2" />}
         </div>
       )}

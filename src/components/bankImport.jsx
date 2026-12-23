@@ -138,7 +138,7 @@ export function BankImportSheet() {
               {subs.length > 0 && <div className="mt-2 text-[13px] text-muted">{newSubs.length ? `Abonnements ajoutés à tes charges : ${eur(newSubs.reduce((a, x) => a + x.amount, 0))} par mois.` : 'Aucun abonnement ajouté.'} Décoche ceux que tu as arrêtés.</div>}
               {subs.map((x) => (
                 <label key={x.name} className="flex items-center gap-3 min-h-[44px] text-[15px]">
-                  <input type="checkbox" checked={x.on} onChange={() => setSubs((l) => l.map((y) => (y.name === x.name ? { ...y, on: !y.on } : y)))} className="h-5 w-5 accent-[#c8f560]" />
+                  <input type="checkbox" checked={x.on} onChange={() => setSubs((l) => l.map((y) => (y.name === x.name ? { ...y, on: !y.on } : y)))} className="h-5 w-5 accent-[#ffb03a]" />
                   <span className="flex-1">{x.name}</span>
                   <span className="num font-semibold">{eur(x.amount)}</span>
                 </label>

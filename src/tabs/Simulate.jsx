@@ -310,13 +310,13 @@ function MultiChart({ series }) {
           <g key={t}><line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeDasharray={t ? '2 4' : '0'} />
             <text x={P.l - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--faint)">{t >= 1000 ? `${t / 1000}k` : t}</text></g>
         ))}
-        <line x1={P.l} x2={W - P.r} y1={y(10000)} y2={y(10000)} stroke="#52525b" strokeDasharray="5 4" />
+        <line x1={P.l} x2={W - P.r} y1={y(10000)} y2={y(10000)} stroke="#6f9db8" strokeDasharray="5 4" />
         {series.map((s, si) => (
           <path key={`${s.id}-${s.data.at(-1).capital}`} d={s.data.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(d.capital).toFixed(1)}`).join(' ')} pathLength="1"
             className={reducedMotion() ? '' : 'draw'} style={{ animationDelay: `${si * 120}ms` }} fill="none" stroke={s.color} strokeWidth={si === 0 ? 2.5 : 2.2} strokeLinecap="round" strokeLinejoin="round" />
         ))}
         {series[0].data.map((d, i) => (i % 3 === 0 || i === n - 1) && <text key={d.key} x={x(i)} y={H - 8} textAnchor="middle" fontSize="9.5" fill="var(--faint)">{monthShort(d.key)}</text>)}
-        {hover != null && <line x1={x(hover)} x2={x(hover)} y1={P.t} y2={H - P.b} stroke="#52525b" />}
+        {hover != null && <line x1={x(hover)} x2={x(hover)} y1={P.t} y2={H - P.b} stroke="#6f9db8" />}
         {hover != null && series.map((s) => <circle key={s.id} cx={x(hover)} cy={y(s.data[hover].capital)} r="4" fill={s.color} />)}
       </svg>
     </div>

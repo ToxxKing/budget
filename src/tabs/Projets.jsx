@@ -5,7 +5,7 @@ import { monthLabel, monthName, addMonths } from '../lib/dates';
 import { currentKey, planMonth, projectsView } from '../lib/engine';
 import { ProjectRing } from './Home';
 
-const COLORS = ['#e0b400', '#e04fa0', '#14b8a6', '#8fa8ff', '#ff8a5c'];
+const COLORS = ['#ffc65c', '#7fe0c8', '#8fc7ff', '#ffb3cf', '#fff0b8'];
 
 export default function Projets() {
   const { state, openSheet } = useApp();
@@ -25,7 +25,7 @@ export default function Projets() {
         <button onClick={newProject} className="press h-[42px] px-3.5 rounded-full bg-card border border-line flex items-center gap-1.5 text-[14px] font-bold"><Plus size={18} strokeWidth={2.6} /> Nouveau</button>
       </header>
 
-      <section className="rounded-[28px] bg-purple text-white p-5">
+      <section className="rounded-[28px] bg-coral text-white p-5">
         <div className="text-[14px] font-bold text-white/85">{savingsLine > 0 ? 'Chaque mois, tu mets de côté' : 'Tes projets à venir'}</div>
         <div className="num text-[56px] font-extrabold tracking-[-0.03em] leading-[1.05]">{eur(savingsLine > 0 ? savingsLine : total, 0)}</div>
         {real.length > 0 && (
@@ -42,8 +42,8 @@ export default function Projets() {
 
       {view.map((p, i) => {
         const it = p.item;
-        const color = it.maybe ? '#c497a4' : COLORS[real.indexOf(p) % COLORS.length];
-        const status = it.maybe ? { t: 'À vérifier', c: '#ffc93c' } : p.ok ? { t: 'Dans les temps', c: '#4ade80' } : { t: `Manque ${eur(p.missing, 0)}`, c: '#ff8a8a' };
+        const color = it.maybe ? '#9dbccf' : COLORS[real.indexOf(p) % COLORS.length];
+        const status = it.maybe ? { t: 'À vérifier', c: '#ffd45c' } : p.ok ? { t: 'Dans les temps', c: '#6fe0b0' } : { t: `Manque ${eur(p.missing, 0)}`, c: '#ff9a8a' };
         const rest = Math.max(0, it.amount - p.funded);
         return (
           <button key={it.id} onClick={() => openSheet('item', it)} className="press rounded-[24px] bg-card p-4 flex items-center gap-3.5 text-left">

@@ -105,7 +105,7 @@ export default function Depenses() {
       {(closeSoon || showInstall || needBackup) && (
         <div className="space-y-2 mb-3">
           {closeSoon && (
-            <button onClick={() => openSheet('close', { key })} className="press w-full rounded-2xl p-4 flex items-center gap-3 text-left" style={{ background: 'rgba(200,245,96,.12)', border: '1px solid rgba(200,245,96,.35)' }}>
+            <button onClick={() => openSheet('close', { key })} className="press w-full rounded-2xl p-4 flex items-center gap-3 text-left" style={{ background: 'rgba(255,176,58,.12)', border: '1px solid rgba(255,176,58,.35)' }}>
               <Lock size={20} className="text-accent shrink-0" />
               <div className="flex-1 text-[14px]"><div className="font-semibold">{monthName(key)} est terminé</div><div className="text-muted">Clôture le mois pour voir ce que tu as vraiment épargné.</div></div>
               <Go size={18} className="text-faint" />

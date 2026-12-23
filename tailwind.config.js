@@ -3,12 +3,13 @@ export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
-      fontFamily: { display: ['"Bricolage Grotesque"', '-apple-system', 'system-ui', 'sans-serif'] },
+      fontFamily: { display: ['Gabarito', '-apple-system', 'system-ui', 'sans-serif'] },
       colors: {
-        bg: '#380c1b', card: '#511729', card2: '#652238', line: '#6e2a40', line2: '#8a3c55',
-        fg: '#f8eef0', muted: '#e0bcc6', faint: '#c497a4',
-        accent: '#c8f560', 'accent-ink': '#10220a', good: '#4ade80', warn: '#ffc93c', bad: '#ff8a8a',
-        blue: '#2346ff', gold: '#ffc93c', 'gold-ink': '#2a1600', purple: '#6c2bd9', lime: '#c8f560', 'lime-ink': '#10220a',
+        // Coucher de soleil : nuit bleue, corail et ambre
+        bg: '#0b2438', card: '#143a54', card2: '#1c4a68', line: '#265a7a', line2: '#3a7497',
+        fg: '#fff6ea', muted: '#bfd6e4', faint: '#9dbccf',
+        accent: '#ffb03a', 'accent-ink': '#2b1500', good: '#6fe0b0', warn: '#ffd45c', bad: '#ff9a8a',
+        amber: '#ffb03a', 'amber-ink': '#2b1500', coral: '#c93e2a', mint: '#7fe0c8', 'mint-ink': '#06302a',
       },
     },
   },

@@ -6,12 +6,13 @@ import { monthKeyOf, monthName, todayKey } from '../lib/dates';
 import { canClose, cashNow, expensesOf, firstOpenMonth, projectsView, salaryAt, spendDetail, spendable } from '../lib/engine';
 import { isIOS, isStandalone } from '../lib/storage';
 import { AnimatedNumber } from '../components/motion';
+import { SunsetSky } from '../components/sunset';
 import { usePasteImport } from '../components/bankImport';
 
 export const dayMonth = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 
 /** Anneau de progression des cartes projet. */
-export function ProjectRing({ pct, size = 64, stroke = 8, color = '#ffe14d', track = '#ffffff33', label }) {
+export function ProjectRing({ pct, size = 64, stroke = 8, color = '#fff0b8', track = '#ffffff33', label }) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   return (
@@ -57,16 +58,47 @@ export default function Home() {
 
   return (
     <div className="flex flex-col gap-3 pt-4">
-      <header className="flex items-start justify-between gap-3 px-1">
-        <div className="min-w-0">
-          <div className="text-[14px] font-semibold text-muted capitalize-first">{now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-          <h1 className="mt-0.5 text-[clamp(26px,8vw,30px)] leading-[1.05] font-extrabold tracking-tight break-words">{hello}{state.settings.firstName ? ` ${state.settings.firstName}` : ''}</h1>
+      {/* La grande question, dans le ciel : combien je peux dépenser ? */}
+      <section className="sunset">
+        <SunsetSky days={sp.days} />
+        <header className="flex items-start justify-between gap-3 px-1">
+          <div className="min-w-0">
+            <div className="text-[14px] font-semibold text-fg/85 capitalize-first">{now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+            <h1 className="mt-0.5 text-[clamp(26px,8vw,30px)] leading-[1.05] font-extrabold tracking-tight break-words">{hello}{state.settings.firstName ? ` ${state.settings.firstName}` : ''}</h1>
+          </div>
+          <div className="text-right shrink-0">
+            <div className="text-[12px] font-semibold text-fg/85">Paie dans</div>
+            <div className="text-[20px] font-extrabold num">{sp.days} jour{sp.days > 1 ? 's' : ''}</div>
+          </div>
+        </header>
+        <div className="px-1 pt-7">
+          <div className="text-[16px] font-bold leading-snug">{negative ? `Fin ${until}, il te manquera` : `Encore à dépenser avant ta paie du ${dayMonth(sp.payday)}`}</div>
+          <AnimatedNumber value={Math.abs(sp.amount)} format={(v) => eur(v, 0)} className="num block mt-1 text-[clamp(56px,19vw,76px)] font-extrabold tracking-[-0.04em] leading-none" />
+          {/* Colonne étroite : le texte ne passe jamais devant le soleil */}
+          <div className="mt-3 min-h-[92px] max-w-[56%]">
+            {negative
+              ? <div className="text-[15px] font-bold leading-snug">une fois tout payé, projets compris. Garde ou gagne cette somme d'ici là, et ça passe.</div>
+              : <div className="text-[19px] font-bold">soit {eur(sp.perDay, 0)} par jour</div>}
+            {sp.protects && !negative && <div className="text-[13.5px] font-semibold mt-0.5">Projets déjà mis à part</div>}
+          </div>
+          <div className="h-[104px] pt-3">
+            {detail && (
+              <button onClick={() => setShowDetail(!showDetail)} aria-expanded={showDetail} className="min-h-[44px] w-full flex items-center justify-between text-[15px] font-bold">
+                {showDetail ? 'Masquer le calcul' : 'Voir le calcul'} <ChevronDown size={18} className={`transition-transform ${showDetail ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+          </div>
         </div>
-        <div className="text-right shrink-0">
-          <div className="text-[12px] font-semibold text-muted">Paie dans</div>
-          <div className="text-[20px] font-extrabold num">{sp.days} jour{sp.days > 1 ? 's' : ''}</div>
-        </div>
-      </header>
+      </section>
+
+      {detail && showDetail && (
+        <dl className="num rounded-[24px] bg-card px-4 py-2.5 text-[15px] font-semibold">
+          {[['Ce que tu as aujourd\'hui', detail.have], [`Ce qui rentre d'ici fin ${until}`, detail.income], ['Factures, dettes et vie courante', -detail.bills], ['Tes projets', -detail.projects]].map(([l, v]) => (
+            <div key={l} className="flex justify-between gap-3 py-1.5 border-b border-line"><dt className="text-muted">{l}</dt><dd>{v < 0 ? '−' : ''}{eur(Math.abs(v), 0)}</dd></div>
+          ))}
+          <div className="flex justify-between gap-3 py-1.5 font-extrabold"><dt>{negative ? 'Il manque' : 'Il reste'}</dt><dd>{eur(Math.abs(detail.amount), 0)}</dd></div>
+        </dl>
+      )}
 
       {(showInstall || needBackup || closeSoon) && (
         <div className="space-y-2">
@@ -95,8 +127,8 @@ export default function Home() {
 
       {/* Tant qu'aucun relevé n'a adapté le budget : import préparé par Claude, en un geste */}
       {state.autoDaily == null && (
-        <button onClick={paste} className="press rounded-[24px] bg-lime text-lime-ink px-[18px] py-4 flex items-center gap-3 text-left">
-          <span className="h-11 w-11 rounded-[14px] bg-lime-ink text-lime grid place-items-center shrink-0"><ClipboardPaste size={22} /></span>
+        <button onClick={paste} className="press rounded-[24px] bg-mint text-mint-ink px-[18px] py-4 flex items-center gap-3 text-left">
+          <span className="h-11 w-11 rounded-[14px] bg-mint-ink text-mint grid place-items-center shrink-0"><ClipboardPaste size={22} /></span>
           <span className="flex-1"><b className="block text-[18px] font-extrabold leading-tight">Coller mon relevé</b><span className="text-[13px] font-semibold">Copie le texte de Claude, puis touche ici</span></span>
         </button>
       )}
@@ -107,7 +139,7 @@ export default function Home() {
           <span className="text-[13px] font-bold text-muted">Sur ton compte</span>
           {state.cash
             ? <><AnimatedNumber value={have - state.cash.aside} format={(v) => eur(v, 0)} className="num text-[26px] font-extrabold tracking-tight leading-tight" /><span className="num text-[12.5px] font-semibold text-muted">+ {eur(state.cash.aside, 0)} de côté</span></>
-            : <><span className="text-[18px] font-extrabold leading-tight mt-1 text-lime">Mettre mon solde</span><span className="mt-1 text-[12.5px] font-semibold text-muted">Il baissera à chaque dépense</span></>}
+            : <><span className="text-[18px] font-extrabold leading-tight mt-1 text-mint">Mettre mon solde</span><span className="mt-1 text-[12.5px] font-semibold text-muted">Il baissera à chaque dépense</span></>}
         </button>
         <button onClick={() => openSheet('expenses', { month: tKey })} className="press rounded-[24px] bg-card p-4 flex flex-col text-left">
           <span className="text-[13px] font-bold text-muted">Dépensé en {monthName(tKey).toLowerCase()}</span>
@@ -116,35 +148,8 @@ export default function Home() {
         </button>
       </div>
 
-      {/* La grande question : combien je peux dépenser ? */}
-      <section className="rounded-[28px] bg-blue text-white px-5 pt-5 pb-[18px]">
-        <div className="text-[14px] font-bold text-white/85">{negative ? `Fin ${until}, il te manquera` : `Encore à dépenser avant ta paie du ${dayMonth(sp.payday)}`}</div>
-        <AnimatedNumber value={Math.abs(sp.amount)} format={(v) => eur(v, 0)} className="num block mt-1 text-[clamp(56px,19vw,76px)] font-extrabold tracking-[-0.04em] leading-none" />
-        <div className="mt-3 flex items-center justify-between gap-2 flex-wrap">
-          {negative
-            ? <div className="text-[15px] font-bold">une fois tout payé, projets compris. Garde ou gagne cette somme d'ici là, et ça passe.</div>
-            : <div className="text-[16px] font-bold">soit <span className="text-lime">{eur(sp.perDay, 0)} par jour</span></div>}
-          {sp.protects && !negative && <div className="rounded-full bg-white/15 px-3 py-1.5 text-[13px] font-bold">Projets déjà mis à part</div>}
-        </div>
-        {detail && (
-          <>
-            <button onClick={() => setShowDetail(!showDetail)} aria-expanded={showDetail} className="mt-3 -mb-1 min-h-[44px] w-full flex items-center justify-between text-[14px] font-bold text-white/90">
-              {showDetail ? 'Masquer le calcul' : 'Voir le calcul'} <ChevronDown size={18} className={`transition-transform ${showDetail ? 'rotate-180' : ''}`} />
-            </button>
-            {showDetail && (
-              <dl className="num text-[15px] font-semibold">
-                {[['Ce que tu as aujourd\'hui', detail.have], [`Ce qui rentre d'ici fin ${until}`, detail.income], ['Factures, dettes et vie courante', -detail.bills], ['Tes projets', -detail.projects]].map(([l, v]) => (
-                  <div key={l} className="flex justify-between gap-3 py-1.5 border-t border-white/15"><dt className="text-white/85">{l}</dt><dd>{v < 0 ? '−' : ''}{eur(Math.abs(v), 0)}</dd></div>
-                ))}
-                <div className="flex justify-between gap-3 py-1.5 border-t border-white/40 font-extrabold"><dt>{negative ? 'Il manque' : 'Il reste'}</dt><dd>{eur(Math.abs(detail.amount), 0)}</dd></div>
-              </dl>
-            )}
-          </>
-        )}
-      </section>
-
       <div className="grid grid-cols-2 gap-3">
-        <button onClick={() => go(state.settings.mission ? 'paie' : 'budget')} className="press rounded-[24px] bg-gold text-gold-ink p-4 min-h-[150px] flex flex-col text-left">
+        <button onClick={() => go(state.settings.mission ? 'paie' : 'budget')} className="press rounded-[24px] bg-amber text-amber-ink p-4 min-h-[150px] flex flex-col text-left">
           <div className="text-[13px] font-bold">Prochaine paie</div>
           <div className="num text-[26px] font-extrabold tracking-tight leading-tight">~{eur(nextPay, 0)}</div>
           <div className="text-[13px] font-bold">le {dayMonth(sp.payday)}</div>
@@ -153,7 +158,7 @@ export default function Home() {
         {lastChange ? (
           <button onClick={() => go('paie')} className="press rounded-[24px] bg-card p-4 min-h-[150px] flex flex-col text-left">
             <div className="text-[13px] font-bold text-muted">Fin de mission</div>
-            <div className="num text-[26px] font-extrabold tracking-tight leading-tight text-lime">~{eur(lastChange.amount, 0)}</div>
+            <div className="num text-[26px] font-extrabold tracking-tight leading-tight text-warn">~{eur(lastChange.amount, 0)}</div>
             <div className="text-[13px] font-bold text-muted">en {monthName(lastChange.from).toLowerCase()}</div>
             <div className="mt-auto text-[12.5px] font-semibold leading-snug text-muted">Solde de tout compte, avec fin de mission et congés payés</div>
           </button>
@@ -166,7 +171,7 @@ export default function Home() {
         )}
       </div>
 
-      <button onClick={() => go('projets')} className="press rounded-[24px] bg-purple text-white px-[18px] py-4 flex items-center gap-3.5 text-left">
+      <button onClick={() => go('projets')} className="press rounded-[24px] bg-coral text-white px-[18px] py-4 flex items-center gap-3.5 text-left">
         {next ? <ProjectRing pct={next.pct} /> : <ProjectRing pct={0} label="+" />}
         <div className="flex-1 min-w-0">
           <div className="text-[13px] font-bold text-white/85">{next ? 'Prochain projet' : 'Un achat en vue ?'}</div>
@@ -176,8 +181,8 @@ export default function Home() {
         <ChevronRight size={22} strokeWidth={2.6} />
       </button>
 
-      <button onClick={() => go('acheter')} className="press rounded-[24px] bg-lime text-lime-ink px-[18px] py-4 flex items-center gap-3 text-left">
-        <span className="h-11 w-11 rounded-[14px] bg-lime-ink text-lime grid place-items-center shrink-0"><ShoppingCart size={22} /></span>
+      <button onClick={() => go('acheter')} className="press rounded-[24px] bg-mint text-mint-ink px-[18px] py-4 flex items-center gap-3 text-left">
+        <span className="h-11 w-11 rounded-[14px] bg-mint-ink text-mint grid place-items-center shrink-0"><ShoppingCart size={22} /></span>
         <span className="flex-1 text-[18px] font-extrabold">Je peux me l'acheter ?</span>
         <ChevronRight size={22} strokeWidth={2.6} />
       </button>

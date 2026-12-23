@@ -27,9 +27,9 @@ export default function Acheter() {
   };
 
   return (
-    <div className="-mx-4 -mt-3 min-h-[calc(100vh-60px)] bg-lime text-lime-ink px-4 pt-6 pb-8 flex flex-col gap-3" style={{ paddingLeft: 'max(16px, env(safe-area-inset-left))', paddingRight: 'max(16px, env(safe-area-inset-right))' }}>
+    <div className="-mx-4 -mt-3 min-h-[calc(100vh-60px)] bg-mint text-mint-ink px-4 pt-6 pb-8 flex flex-col gap-3" style={{ paddingLeft: 'max(16px, env(safe-area-inset-left))', paddingRight: 'max(16px, env(safe-area-inset-right))' }}>
       <div className="flex items-center gap-2.5">
-        <button onClick={() => go('home')} aria-label="Retour" className="h-[42px] w-[42px] rounded-full bg-lime-ink/10 grid place-items-center"><ChevronLeft size={22} strokeWidth={2.6} /></button>
+        <button onClick={() => go('home')} aria-label="Retour" className="h-[42px] w-[42px] rounded-full bg-mint-ink/10 grid place-items-center"><ChevronLeft size={22} strokeWidth={2.6} /></button>
         <h1 className="text-[24px] font-extrabold">Je peux me l'acheter ?</h1>
       </div>
 
@@ -37,22 +37,22 @@ export default function Acheter() {
         <label className="block">
           <span className="block text-[13px] font-bold opacity-70">Quoi ?</span>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex : un top case" autoComplete="off"
-            className="w-full bg-transparent border-0 border-b-2 border-lime-ink/25 text-[32px] font-extrabold text-lime-ink placeholder:text-lime-ink/35 pb-1.5 focus:outline-none focus:border-lime-ink" />
+            className="w-full bg-transparent border-0 border-b-2 border-mint-ink/25 text-[32px] font-extrabold text-mint-ink placeholder:text-mint-ink/35 pb-1.5 focus:outline-none focus:border-mint-ink" />
         </label>
         <label className="block mt-2.5">
           <span className="block text-[13px] font-bold opacity-70">Combien ?</span>
-          <div className="flex items-baseline border-b-2 border-lime-ink/25 focus-within:border-lime-ink">
+          <div className="flex items-baseline border-b-2 border-mint-ink/25 focus-within:border-mint-ink">
             <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="0"
-              className="num w-full min-w-0 bg-transparent border-0 text-[48px] font-extrabold text-lime-ink placeholder:text-lime-ink/35 pb-1 focus:outline-none" />
+              className="num w-full min-w-0 bg-transparent border-0 text-[48px] font-extrabold text-mint-ink placeholder:text-mint-ink/35 pb-1 focus:outline-none" />
             <span className="text-[40px] font-extrabold">€</span>
           </div>
         </label>
       </div>
 
       {r && (
-        <section className="rounded-[26px] bg-lime-ink text-white p-5 mt-1.5" aria-live="polite">
+        <section className="rounded-[26px] bg-mint-ink text-white p-5 mt-1.5" aria-live="polite">
           <div className="flex items-center gap-2.5">
-            <span className={`h-9 w-9 rounded-full grid place-items-center shrink-0 ${r.key ? 'bg-lime text-lime-ink' : 'bg-bad text-lime-ink'}`}>{r.now ? <Check size={20} strokeWidth={3} /> : <Clock size={19} strokeWidth={2.6} />}</span>
+            <span className={`h-9 w-9 rounded-full grid place-items-center shrink-0 ${r.key ? 'bg-mint text-mint-ink' : 'bg-bad text-mint-ink'}`}>{r.now ? <Check size={20} strokeWidth={3} /> : <Clock size={19} strokeWidth={2.6} />}</span>
             <div className="text-[24px] font-extrabold leading-tight">
               {r.now ? 'Oui, tout de suite' : r.key ? `Oui, à partir du ${dayMonth(when)}` : 'Pas avant longtemps'}
             </div>
@@ -94,7 +94,7 @@ export default function Acheter() {
       )}
 
       <div className="mt-auto pt-6 flex flex-col gap-2">
-        <button onClick={makeProject} disabled={!r?.key} className="press h-14 rounded-[18px] bg-lime-ink text-lime font-extrabold text-[16px] disabled:opacity-40">
+        <button onClick={makeProject} disabled={!r?.key} className="press h-14 rounded-[18px] bg-mint-ink text-mint font-extrabold text-[16px] disabled:opacity-40">
           {r?.key ? `En faire un projet pour ${monthLabel(r.key).toLowerCase()}` : 'En faire un projet'}
         </button>
         <button onClick={() => go('home')} className="h-12 rounded-2xl font-bold text-[15px]">Juste regarder</button>

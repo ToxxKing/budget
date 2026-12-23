@@ -21,7 +21,7 @@ function MonthGrid({ mission, monthKey, onToggle }) {
         <button key={d.date} disabled={!d.inMission} onClick={() => onToggle(d)} aria-pressed={d.worked}
           aria-label={`${d.day} ${monthName(monthKey).toLowerCase()}${d.holiday ? ', férié' : d.sunday ? ', dimanche' : ''} : ${d.worked ? 'travaillée' : 'pas travaillée'}`}
           className={`num h-10 rounded-xl text-[14px] font-bold grid place-items-center transition-colors ${
-            !d.inMission ? 'text-faint/40' : d.worked ? (d.holiday ? 'bg-purple text-white' : d.sunday ? 'bg-gold text-gold-ink' : 'bg-lime text-lime-ink') : d.planned ? 'border-2 border-dashed border-line2 text-muted' : 'bg-card2/60 text-muted'}`}>
+            !d.inMission ? 'text-faint/40' : d.worked ? (d.holiday ? 'bg-coral text-white' : d.sunday ? 'bg-amber text-amber-ink' : 'bg-mint text-mint-ink') : d.planned ? 'border-2 border-dashed border-line2 text-muted' : 'bg-card2/60 text-muted'}`}>
           {d.day}
         </button>
       ))}
@@ -37,7 +37,7 @@ function NumInput({ label, value, onChange, suffix, step = '0.01' }) {
       <span className="text-[14px] text-muted">{label}</span>
       <span className="flex items-center gap-1.5">
         <input inputMode="decimal" type="number" step={step} defaultValue={value} onBlur={(e) => { const n = num(e.target.value); if (n != null && n >= 0) onChange(n); }}
-          className="num w-24 h-10 rounded-xl bg-card2 px-3 text-right font-bold text-fg outline-none focus:ring-2 focus:ring-lime" />
+          className="num w-24 h-10 rounded-xl bg-card2 px-3 text-right font-bold text-fg outline-none focus:ring-2 focus:ring-mint" />
         <span className="w-4 text-[13px] text-faint">{suffix}</span>
       </span>
     </label>
@@ -53,11 +53,11 @@ function PayslipForm({ onSave, onCancel }) {
   return (
     <div className="mt-3 rounded-2xl bg-card2 p-3 space-y-2">
       <div className="text-[13px] font-bold">Mon bulletin est arrivé</div>
-      <input inputMode="decimal" placeholder="Brut des heures (sans prime PEAK)" value={brut} onChange={(e) => setBrut(e.target.value)} className="num w-full h-11 rounded-xl bg-card px-3 font-bold text-fg placeholder:text-faint outline-none focus:ring-2 focus:ring-lime" />
-      <input inputMode="decimal" placeholder="Net à payer" value={net} onChange={(e) => setNet(e.target.value)} className="num w-full h-11 rounded-xl bg-card px-3 font-bold text-fg placeholder:text-faint outline-none focus:ring-2 focus:ring-lime" />
+      <input inputMode="decimal" placeholder="Brut des heures (sans prime PEAK)" value={brut} onChange={(e) => setBrut(e.target.value)} className="num w-full h-11 rounded-xl bg-card px-3 font-bold text-fg placeholder:text-faint outline-none focus:ring-2 focus:ring-mint" />
+      <input inputMode="decimal" placeholder="Net à payer" value={net} onChange={(e) => setNet(e.target.value)} className="num w-full h-11 rounded-xl bg-card px-3 font-bold text-fg placeholder:text-faint outline-none focus:ring-2 focus:ring-mint" />
       <div className="flex gap-2">
         <button onClick={onCancel} className="press flex-1 h-11 rounded-xl bg-card font-bold">Annuler</button>
-        <button disabled={!(b > 0 && n > 0)} onClick={() => onSave({ brut: b, net: n })} className="press flex-1 h-11 rounded-xl bg-lime text-lime-ink font-extrabold disabled:bg-card disabled:text-faint">Enregistrer</button>
+        <button disabled={!(b > 0 && n > 0)} onClick={() => onSave({ brut: b, net: n })} className="press flex-1 h-11 rounded-xl bg-mint text-mint-ink font-extrabold disabled:bg-card disabled:text-faint">Enregistrer</button>
       </div>
     </div>
   );
@@ -104,7 +104,7 @@ export default function Paie() {
         <button onClick={() => go('home')} aria-label="Retour" className="h-[42px] w-[42px] rounded-full bg-card grid place-items-center"><ChevronLeft size={22} strokeWidth={2.6} /></button>
         <h1 className="text-[30px] leading-[1.05] font-extrabold tracking-tight">Ma paie</h1>
       </header>
-      <p className="px-1 text-[14px] text-muted">J'ai prérempli tes nuits (vendredi au lundi, 20h50–6h15) jusqu'à la nuit du 1er au 2 janvier, 25 décembre compris. Touche une nuit seulement si ça change : tes paies prévues se mettent à jour toutes seules. Ton contrat peut être prolongé jusqu'au 12 janvier : ajoute ces nuits si on te le propose. <span className="text-lime font-bold">Vert</span> : nuit normale, <span className="text-gold font-bold">jaune</span> : dimanche (+100 %), <span className="text-[#b98cff] font-bold">violet</span> : férié (3h10 au taux de base, puis majoré), pointillés : nuit prévue non travaillée.</p>
+      <p className="px-1 text-[14px] text-muted">J'ai prérempli tes nuits (vendredi au lundi, 20h50–6h15) jusqu'à la nuit du 1er au 2 janvier, 25 décembre compris. Touche une nuit seulement si ça change : tes paies prévues se mettent à jour toutes seules. Ton contrat peut être prolongé jusqu'au 12 janvier : ajoute ces nuits si on te le propose. <span className="text-mint font-bold">Vert</span> : nuit normale, <span className="text-amber font-bold">orange</span> : dimanche (+100 %), <span className="text-bad font-bold">rouge</span> : férié (3h10 au taux de base, puis majoré), pointillés : nuit prévue non travaillée.</p>
 
       {pays.map((p) => (
         <section key={p.key} className="rounded-[24px] bg-card p-4">
@@ -137,14 +137,14 @@ export default function Paie() {
         </section>
       ))}
 
-      <section className="rounded-[24px] bg-purple p-4">
+      <section className="rounded-[24px] bg-coral p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="text-[18px] font-extrabold">Prime PEAK</div>
             <div className="text-[13px] font-semibold text-white/80">500 € brut, environ {eur(Math.round((mission.peak?.brut ?? 500) * rules.netRatio * (1 - (rules.pas || 0) / 100)), 0)} net. À confirmer sur ta fiche.</div>
           </div>
           <button role="switch" aria-checked={!!mission.peak?.count} aria-label="Compter la prime PEAK dans mon budget" onClick={() => setPeak({ count: !mission.peak?.count })}
-            className={`shrink-0 h-8 w-14 rounded-full p-1 transition-colors ${mission.peak?.count ? 'bg-lime' : 'bg-white/25'}`}>
+            className={`shrink-0 h-8 w-14 rounded-full p-1 transition-colors ${mission.peak?.count ? 'bg-mint' : 'bg-white/25'}`}>
             <span className={`block h-6 w-6 rounded-full bg-white transition-transform ${mission.peak?.count ? 'translate-x-6' : ''}`} />
           </button>
         </div>
@@ -170,7 +170,7 @@ export default function Paie() {
       </section>
 
       {!inBudget && (
-        <button onClick={() => update((s) => ({ ...s, settings: { ...s.settings, salaryChanges: mergePays(s.settings.salaryChanges, s.settings.mission) } }))} className="press h-12 rounded-[16px] bg-lime text-lime-ink font-extrabold text-[15px]">Mettre ces paies dans mon budget</button>
+        <button onClick={() => update((s) => ({ ...s, settings: { ...s.settings, salaryChanges: mergePays(s.settings.salaryChanges, s.settings.mission) } }))} className="press h-12 rounded-[16px] bg-mint text-mint-ink font-extrabold text-[15px]">Mettre ces paies dans mon budget</button>
       )}
       <p className="px-1 text-[12.5px] text-faint">Estimation à partir de ton bulletin de novembre. La fin de mission et les congés payés portent sur tout le brut de la mission et arrivent avec la dernière paie. Après la mission, aucune paie n'est prévue : ajoute ta prochaine mission quand tu l'as.</p>
     </div>

@@ -39,7 +39,7 @@ export function Celebration() {
   return (
     <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 backdrop-blur-md anim-fade gutter" role="dialog" aria-modal="true" aria-label={win.title} onClick={close}>
       <div className="celeb-in applecard warm w-full max-w-[360px] p-7 text-center" onClick={(e) => e.stopPropagation()}>
-        <div className="floaty mx-auto mb-4 h-20 w-20 rounded-[26px] grid place-items-center" style={{ background: 'linear-gradient(140deg,#ffc24b,#ff7ab8)' }}>
+        <div className="floaty mx-auto mb-4 h-20 w-20 rounded-[26px] grid place-items-center" style={{ background: 'linear-gradient(140deg,#ffd27a,#ee5a44)' }}>
           <Icon size={40} strokeWidth={2.2} className="text-[#1a1020]" />
         </div>
         <h2 className="text-[24px] font-extrabold tracking-tight">{win.title}</h2>

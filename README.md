@@ -25,6 +25,10 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.12
+- **Nouveau style « coucher de soleil »** sur tous les écrans : fond bleu nuit, cartes ambre, corail et menthe, police Gabarito (embarquée et mise en cache pour marcher hors connexion). Sur l'accueil, le soleil descend à mesure que la paie approche.
+- Nouvelle icône. Sur un iPhone où l'appli est déjà installée, iOS garde l'ancienne icône.
+
 ## Nouveautés de la version 4.11
 - Un mois se clôture seulement une fois terminé. Un mois en cours clôturé trop tôt se rouvre tout seul : ses dépenses comptent à nouveau dans ce mois.
 - L'accueil montre l'argent sur le compte et les dépenses du mois en cours, mis à jour à chaque dépense ajoutée, modifiée ou supprimée.

@@ -61,7 +61,7 @@ export function Segmented({ options, value, onChange, className = '' }) {
 export function Bar({ value, max, color, height = 10 }) {
   const mounted = useMounted();
   const p = max > 0 ? Math.min(100, (value / max) * 100) : value > 0 ? 100 : 0;
-  const c = value > max ? 'var(--bad)' : color || (p >= 80 ? 'var(--warn)' : 'var(--accent)');
+  const c = value > max ? 'var(--bad)' : color || (p >= 80 ? 'var(--warn)' : 'var(--good)');
   return (
     <div className="w-full rounded-full bg-line overflow-hidden" style={{ height }}>
       <div className="bar-fill h-full rounded-full" style={{ width: `${mounted ? p : 0}%`, background: c }} />

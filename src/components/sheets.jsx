@@ -5,7 +5,7 @@ import { CATS, CAT_ORDER, LIVRET_A_RATE } from '../lib/defaults';
 import { CAT_ICONS } from './icons';
 import { eur, parseAmount, toInput, uid } from '../lib/format';
 import { formatDay, monthLabel, monthName, monthRange, todayDayKey, todayKey } from '../lib/dates';
-import { buildClosing, editItem, shownAmount, salaryAt, isEnvelope, itemApplies, shares, expenseTarget } from '../lib/engine';
+import { buildClosing, editItem, shownAmount, salaryAt, isEnvelope, itemApplies, shares, expenseTarget, asideGuess, cashNow, setCash } from '../lib/engine';
 import { setSalaryAt } from '../lib/paie';
 import { confetti, confettiFrom } from '../lib/fx';
 import { AnimatedNumber } from './motion';
@@ -391,6 +391,41 @@ export function SalarySheet() {
   );
 }
 
+/* ---------- Argent réel : solde du compte + argent de côté ---------- */
+export function CashSheet() {
+  const { state, updateUndoable, sheet, closeSheet } = useApp();
+  const open = sheet?.type === 'cash';
+  const [bank, setBank] = useState('');
+  const [aside, setAside] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    setBank(state.cash ? toInput(Math.round((cashNow(state) - state.cash.aside) * 100) / 100) : '');
+    setAside(toInput(asideGuess(state)));
+  }, [open]); // eslint-disable-line
+  if (!open) return null;
+  // parseAmount ignore le signe : un compte à découvert se saisit avec un moins.
+  const bankValue = (/^\s*[-−]/.test(bank) ? -1 : 1) * Math.abs(parseAmount(bank));
+  const save = (e) => {
+    e.preventDefault();
+    if (!bank.trim()) return;
+    updateUndoable((s) => setCash(s, { bank: bankValue, aside: parseAmount(aside), at: todayDayKey() }), 'Ton argent est à jour', 'good');
+    closeSheet();
+  };
+  return (
+    <Sheet open={open} onClose={closeSheet} title="Mon argent aujourd'hui">
+      <form onSubmit={save}>
+        <Field label="Sur mon compte (€)" hint="Le solde affiché par ta banque.">
+          <input id="cash-bank" inputMode="text" value={bank} onChange={(e) => setBank(e.target.value)} placeholder="0,00" className="input num w-full !text-[24px] font-bold" />
+        </Field>
+        <Field label="De côté pour mes projets (€)" hint="Espèces, autre banque… ce qui n'est pas sur ce compte.">
+          <input id="cash-aside" inputMode="decimal" value={aside} onChange={(e) => setAside(e.target.value)} placeholder="0" className="input num w-full !text-[24px] font-bold" />
+        </Field>
+        <PrimaryBtn type="submit" disabled={!bank.trim()}>Enregistrer</PrimaryBtn>
+      </form>
+    </Sheet>
+  );
+}
+
 /* ---------- Cagnotte ---------- */
 export function PotSheet() {
   const { state, update, notify, sheet, closeSheet } = useApp();
@@ -490,8 +525,9 @@ export function CloseSheet() {
   const { state, update, notify, sheet, closeSheet } = useApp();
   const open = sheet?.type === 'close';
   const key = sheet?.data?.key;
-  const [assume, setAssume] = useState(true);
-  useEffect(() => { if (open) setAssume(true); }, [open]);
+  // Par défaut, ce qui n'est pas coché revient le mois suivant.
+  const [assume, setAssume] = useState(false);
+  useEffect(() => { if (open) setAssume(false); }, [open]);
   if (!open || !key) return null;
   const snap = buildClosing(state, key, { assumeUnpaid: assume });
   const names = new Map(state.items.map((i) => [i.id, i]));
@@ -520,12 +556,12 @@ export function CloseSheet() {
         <div className="mb-4 rounded-2xl border border-warn/30 bg-warn/10 p-4">
           <div className="text-[14px] text-warn font-semibold mb-1">{unpaid.length} échéance{unpaid.length > 1 ? 's' : ''} non cochée{unpaid.length > 1 ? 's' : ''}</div>
           <div className="text-[13px] text-muted mb-3">{unpaid.map((u) => u.name).join(', ')}</div>
-          <Segmented value={assume ? 'yes' : 'no'} onChange={(v) => setAssume(v === 'yes')} options={[{ value: 'yes', label: 'Compter payées' }, { value: 'no', label: 'Ignorer' }]} />
+          <Segmented value={assume ? 'yes' : 'no'} onChange={(v) => setAssume(v === 'yes')} options={[{ value: 'no', label: 'Reporter' }, { value: 'yes', label: 'Déjà payées' }]} />
         </div>
       )}
       {snap.missingIncomes.length > 0 && (
         <div className="mb-4 rounded-2xl border border-line p-4 text-[13px] text-muted">
-          Non reçu, donc non compté : {snap.missingIncomes.map((id) => names.get(id)?.name).join(', ')}. Coche-le dans les échéances s'il est arrivé.
+          Non reçu, donc non compté : {snap.missingIncomes.map((id) => names.get(id)?.name).join(', ')}. Il restera à cocher le mois suivant.
         </div>
       )}
       {state.accounts.length > 1 && snap.saved > 0 && (
@@ -538,5 +574,5 @@ export function CloseSheet() {
 }
 
 export function AllSheets() {
-  return (<><ExpenseSheet /><SalarySheet /><ExpensesListSheet /><ItemSheet /><PotSheet /><AccountSheet /><CloseSheet /><BankImportSheet /></>);
+  return (<><ExpenseSheet /><SalarySheet /><CashSheet /><ExpensesListSheet /><ItemSheet /><PotSheet /><AccountSheet /><CloseSheet /><BankImportSheet /></>);
 }

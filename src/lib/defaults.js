@@ -70,6 +70,9 @@ export const realPaid = () => {
   };
 };
 
+/** Relevé déjà repris dans realExpenses et realPaid : l'import bancaire ne recompte pas cette période. */
+export const REAL_STATEMENT = { from: '2026-12-09', to: '2026-12-17', idPrefix: 'bourso-2612-' };
+
 /** Dépenses du relevé BoursoBank du 9 au 17 décembre 2026 (hors épargne, maman, Hadrien et charges cochées). */
 export const realExpenses = () => ([
   ['2026-12-10', 'cadeau-salma', 50, 'Virement Salma'],
@@ -82,7 +85,7 @@ export const realExpenses = () => ([
   ['2026-12-15', null, 3.3, 'Selecta (2)'], ['2026-12-15', null, 6.62, 'Jelo'], ['2026-12-15', null, 30, 'Revolut'], ['2026-12-15', null, 7.4, 'Virement vers moi'],
   ['2026-12-16', null, 21.6, 'Anthropic'], ['2026-12-16', null, 4.99, 'Twitch'], ['2026-12-16', null, 29.9, 'Yego'],
   ['2026-12-17', null, 15.14, 'Yego'], ['2026-12-17', null, 21.9, 'NAV Paris'], ['2026-12-17', null, 17.7, 'Pathé Alésia'], ['2026-12-17', null, 9.9, 'SPM Paris'],
-].map(([date, itemId, amount, note], i) => ({ id: `bourso-2612-${i}`, itemId, amount, note, date })));
+].map(([date, itemId, amount, note], i) => ({ id: `${REAL_STATEMENT.idPrefix}${i}`, itemId, amount, note, date })));
 
 export const realMission = () => ({
   start: '2026-11-09', end: '2027-01-02', flexEnd: '2027-01-12', days: [5, 6, 0, 1], off: [], extra: [],

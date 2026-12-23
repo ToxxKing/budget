@@ -25,6 +25,11 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.8
+- Import du relevé BoursoBank (export CSV) : le montant de chaque opération est lu correctement, avec le nom propre du commerçant.
+- Les opérations déjà comptées dans l'appli (relevé de départ, dépenses saisies à la main, lignes déjà cochées) sont mises de côté au lieu d'être comptées deux fois.
+- Une dépense importée est rattachée à une ligne qui existe ce mois-là, comme une dépense saisie à la main.
+
 ## Nouveautés de la version 4.6
 - Les enveloppes ne sont plus affichées (Dépenses, saisie, Analyses, clôture). Rien n'est supprimé : leurs lignes restent dans « Mon budget détaillé » et comptent toujours dans les calculs.
 - Une dépense saisie utilise d'abord l'argent prévu en « Vie courante » pour son mois, sans rien demander.

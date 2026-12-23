@@ -167,7 +167,7 @@ export default function Settings() {
       <section className="card overflow-hidden mb-5">
         <Row icon={RotateCcw} label="Réinitialiser" sub="Revenir aux données de départ" danger onClick={() => setPanel('reset')} />
       </section>
-      <p className="px-1 text-[12px] text-faint">Budget · version 4.6 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
+      <p className="px-1 text-[12px] text-faint">Budget · version 4.8 · fonctionne hors connexion, aucune donnée ne quitte ton iPhone.</p>
 
       <Sheet open={panel === 'import'} onClose={() => setPanel(null)} title="Restaurer">
         {err ? (

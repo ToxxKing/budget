@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { legacyState as defaultState } from './testFixture';
-import { applyImport, importedIds, keywordOf, prettyLabel, parseDate, parseMoney, parseStatement, suggest } from './bankImport';
+import { defaultState as realState } from './defaults';
+import { expenseTarget, forecastMonth } from './engine';
+import { applyImport, importedIds, keywordOf, prettyLabel, parseDate, parseMoney, parseStatement, proposeRows, suggest } from './bankImport';
 
 describe('lecture des montants et des dates', () => {
   it('montants au format français et anglais', () => {
@@ -61,7 +63,9 @@ describe('catégorisation', () => {
     expect(suggest(s, tx('CB CARREFOUR CITY', 23)).target).toBe('courses');
     expect(suggest(s, tx('CB DELIVEROO', 18)).target).toBe('sorties');
     expect(suggest(s, tx('CB H&M PARIS', 30)).target).toBe('shopping');
-    expect(suggest(s, tx('CB INCONNU SARL', 30)).target).toBe('autre');
+    // Commerçant inconnu : pris sur la vie courante du mois, comme une dépense saisie à la main ; hors budget sans cette ligne.
+    expect(suggest(s, tx('CB INCONNU SARL', 30)).target).toBe(expenseTarget(s, '2026-12-10'));
+    expect(suggest({ ...s, items: s.items.filter((i) => i.cat !== 'vie') }, tx('CB INCONNU SARL', 30)).target).toBe('autre');
     expect(suggest(s, tx('VIR SALAIRE', 2000, true)).target).toBe('ignore');
   });
   it('les mois clôturés sont ignorés', () => {
@@ -94,5 +98,69 @@ describe('catégorisation', () => {
     expect(s2.paid['2026-12:canal'].amount).toBe(16.99);
     const done = importedIds(s2);
     expect(['CB CARREFOUR', 'PRLV CANAL+', 'VIR SALAIRE'].every((id) => done.has(id))).toBe(true);
+  });
+});
+
+describe('export BoursoBank (deux colonnes « Solde »)', () => {
+  // Lignes inventées, au format exact de l'export.
+  const HEAD = '\ufeff"Date Opération";"Date Valeur";Libellé;"Libellé Suggéré";Catégorie;"Catégorie Parente";Solde;Commentaire;"Numéro Compte";"Libellé Compte";Solde;Pointage\n';
+  const row = (date, label, name, amount, balance = '512.34') => `${date};${date};"${label}";"${name}";Divers;"Vie quotidienne";${amount};;00000000000;BoursoBank;${balance};Non\n`;
+  const read = (...rows) => parseStatement(HEAD + rows.join(''));
+
+  it('prend le montant de l\'opération, jamais le solde du compte', () => {
+    const tx = read(
+      row('2026-12-28', 'VIR INST JEAN EXEMPLE', 'Virement de JEAN EXEMPLE', '1 278,00'),
+      row('2026-12-27', 'CARTE 26/12/26 BOUTIQUE FR 123456 CB*0000', 'Boutique', '-3,20'),
+      row('2026-12-27', 'CARTE 26/12/26 BOUTIQUE FR 123456 CB*0000', 'Boutique', '-3,20'),
+    );
+    expect(tx.map((t) => [t.amount, t.credit, t.name])).toEqual([[3.2, false, 'Boutique'], [3.2, false, 'Boutique'], [1278, true, 'Jean Exemple']]);
+    expect(new Set(tx.map((t) => t.id)).size).toBe(3);
+  });
+
+  it('reste juste avec un compte à découvert ou seulement des rentrées', () => {
+    expect(read(row('2026-12-27', 'CARTE 26/12/26 A CB*0000', 'A', '-3,20', '-45.10'))[0]).toMatchObject({ amount: 3.2, credit: false });
+    expect(read(row('2026-12-27', 'VIR INST B', 'Vir Inst B', '20,00'))[0]).toMatchObject({ amount: 20, credit: true });
+  });
+
+  it('nettoie les noms', () => {
+    expect(prettyLabel('Tdf Emis Via CB 14/12/26 Banque Cb*0000')).toBe('Banque');
+    expect(prettyLabel('Carte 16/12/26 Trajet 12 Min Cb * 0000')).toBe('Trajet 12 Min');
+  });
+
+  it('ne recompte pas le relevé de départ ni une dépense déjà saisie', () => {
+    const s = realState();
+    s.expenses.push({ id: 'm1', itemId: null, amount: 12.5, note: '', date: '2026-12-20' });
+    const txs = read(
+      row('2026-12-15', 'CARTE 14/12/26 MAGASIN CB*0000', 'Magasin', '-9,99'),
+      row('2026-12-24', 'CARTE 20/12/26 LIBRAIRIE CB*0000', 'Librairie', '-12,50'),
+      row('2026-12-24', 'CARTE 20/12/26 LIBRAIRIE CB*0000', 'Librairie', '-12,50'),
+    );
+    const rows = proposeRows(s, txs);
+    expect(rows.map((r) => [r.why, r.target])).toEqual([['known', 'ignore'], ['known', 'ignore'], ['default', 'autre']]);
+    const { state: s2, count } = applyImport(s, rows);
+    expect(count).toBe(1);
+    expect(txs.every((t) => importedIds(s2).has(t.id))).toBe(true);
+  });
+
+  it('une ligne déjà cochée à la main au même montant n\'est pas recomptée', () => {
+    const s = realState();
+    s.paid['2027-01:canal'] = { at: 'x', amount: 16 };
+    const txs = read(row('2027-01-12', 'CARTE 11/01/27 CANAL PLUS FR CB*0000', 'Canal+', '-16,00'));
+    expect(proposeRows(s, txs)[0]).toMatchObject({ why: 'known', target: 'ignore' });
+    delete s.paid['2027-01:canal'];
+    expect(proposeRows(s, txs)[0]).toMatchObject({ why: 'name', target: 'canal' });
+  });
+
+  it('chaque dépense importée compte une seule fois dans le mois', () => {
+    const s = realState();
+    const after = (date) => {
+      const rows = proposeRows(s, read(row(date, 'CARTE PATHE TEST CB*0000', 'Pathé', '-9,30')));
+      const key = date.slice(0, 7);
+      return { target: rows[0].target, extra: forecastMonth(applyImport(s, rows).state, key).committed - forecastMonth(s, key).committed };
+    };
+    // Décembre : « Dépenses perso » n'a pas commencé, la dépense s'ajoute. Janvier : elle est prise sur la ligne prévue.
+    expect(after('2026-12-28').target).toBe('autre');
+    expect(after('2026-12-28').extra).toBeCloseTo(9.3);
+    expect(after('2027-01-15')).toEqual({ target: 'perso', extra: 0 });
   });
 });

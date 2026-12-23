@@ -4,13 +4,15 @@
  *
  *  - parseStatement(text)        → opérations { id, date 'YYYY-MM-DD', amount (> 0), credit, label }
  *  - suggest(state, tx, now)     → cible proposée : { target, why }
+ *  - proposeRows(state, txs)     → une proposition par opération, avec celles déjà comptées dans l'appli mises de côté
  *  - applyImport(state, rows)    → nouvel état (dépenses, échéances cochées, règles apprises)
  *
  * Cibles possibles : 'ignore', 'autre' (hors budget), ou l'id d'une ligne du budget.
  *  - enveloppe (vie, shopping)              → une dépense dans l'enveloppe
  *  - charge fixe, dette, épargne, revenu    → la ligne est cochée « payée » / « reçue » au montant réel
  */
-import { isEnvelope, itemApplies, paidKey } from './engine';
+import { REAL_STATEMENT } from './defaults';
+import { expenseTarget, isEnvelope, itemApplies, paidKey } from './engine';
 import { uid } from './format';
 
 /* ---------- Lecture du fichier ---------- */
@@ -102,8 +104,10 @@ export function parseCSV(text) {
   const rows = lines.map((l) => splitCSVLine(l, sep));
 
   // Ligne d'en-tête : la première qui contient « date » et (« montant » ou « débit » ou « crédit »).
-  const hi = rows.findIndex((r) => { const n = r.map(norm); return n.some((h) => /date/.test(h)) && n.some((h) => /montant|amount|debit|credit/.test(h)); });
-  let cDate, cLabel, cAmount, cDebit, cCredit, cLabel2 = -1;
+  // BoursoBank nomme « Solde » à la fois la colonne du montant et celle du solde du compte.
+  const soldes = (n) => n.flatMap((h, i) => (/^solde$/.test(h) ? [i] : []));
+  const hi = rows.findIndex((r) => { const n = r.map(norm); return n.some((h) => /date/.test(h)) && (n.some((h) => /montant|amount|debit|credit/.test(h)) || soldes(n).length > 1); });
+  let cDate, cLabel, cAmount, cDebit, cCredit, cLabel2 = -1, cName = -1;
   let body;
   if (hi >= 0) {
     const h = rows[hi].map(norm);
@@ -111,8 +115,15 @@ export function parseCSV(text) {
     cAmount = findCol(h, [/montant|amount|somme/]);
     cDebit = findCol(h, [/debit/]);
     cCredit = findCol(h, [/credit/]);
-    cLabel = findCol(h, [/libelle|description|intitule|wording|label|beneficiaire|tiers/]);
-    if (cLabel >= 0) cLabel2 = findCol(h, [/libelle|detail|memo|complement|information|nature|type/], [cLabel, cDate, cAmount, cDebit, cCredit]);
+    if (cAmount < 0 && cDebit < 0 && cCredit < 0) {
+      // Le montant est la colonne « Solde » qui contient des dépenses (valeurs négatives), sinon la première.
+      const cols = soldes(h);
+      cAmount = cols.find((c) => rows.slice(hi + 1).some((r) => parseMoney(r[c]) < 0)) ?? cols[0];
+    }
+    cName = findCol(h, [/libelle suggere|supplierfound/]);
+    const account = h.findIndex((x) => /libelle (du )?compte/.test(x));
+    cLabel = findCol(h, [/libelle|description|intitule|wording|label|beneficiaire|tiers/], [cName, account]);
+    if (cLabel >= 0) cLabel2 = findCol(h, [/libelle|detail|memo|complement|information|nature|type/], [cLabel, cDate, cAmount, cDebit, cCredit, cName, account]);
     body = rows.slice(hi + 1);
   } else {
     // Sans en-tête : 1re colonne qui ressemble à une date, dernière colonne numérique, plus longue colonne de texte.
@@ -141,7 +152,8 @@ export function parseCSV(text) {
     }
     if (v == null || Number.isNaN(v) || v === 0) continue;
     const label = [r[cLabel], cLabel2 >= 0 ? r[cLabel2] : ''].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim() || 'Opération';
-    out.push({ date, value: v, label });
+    const name = cName >= 0 && r[cName] ? prettyLabel(r[cName]) : '';
+    out.push({ date, value: v, label, ...(name ? { name } : {}) });
   }
   return out;
 }
@@ -185,6 +197,7 @@ export function parseStatement(text) {
         amount: Math.abs(t.value),
         credit: t.value > 0,
         label: t.label,
+        ...(t.name ? { name: t.name } : {}),
       };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -193,8 +206,9 @@ export function parseStatement(text) {
 /** Libellé lisible pour la note de la dépense : « CB CARREFOUR CITY 02/12 » → « Carrefour City ». */
 export function prettyLabel(label) {
   const s = String(label ?? '')
-    .replace(/^\s*(paiement par carte|paiement cb|carte|cb|prlv sepa|prlv|prelevement|vir sepa|vir inst|vir|virement( sepa)?( recu| emis)?)\b\s*/i, '')
+    .replace(/^\s*(paiement par carte|paiement cb|carte|cb|tdf emis via cb|prlv sepa|prlv|prelevement|vir sepa|vir inst|vir|virement( sepa)?( recu| emis)?( de)?)\b\s*/i, '')
     .replace(/\b\d{2}[/.]\d{2}([/.]\d{2,4})?\b/g, ' ')
+    .replace(/\bcb\s*\*\s*\d+/gi, ' ')
     .replace(/\b(x\d{3,}|\d{5,})\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -222,9 +236,10 @@ const BUILTIN = [
   { kind: 'shopping', words: ['zara', 'h&m', 'h & m', 'uniqlo', 'primark', 'decathlon', 'amazon', 'zalando', 'shein', 'kiabi', 'nike', 'adidas', 'fnac', 'sephora', 'jd sports', 'courir', 'celio', 'jules', 'bershka', 'pull&bear', 'vinted'] },
 ];
 
-function builtinEnvelope(state, label) {
+function builtinEnvelope(state, label, key) {
   const l = ` ${norm(label)} `;
-  const envs = state.items.filter(isEnvelope);
+  // Seulement les lignes mensuelles du mois : une dépense rattachée à une autre sortirait du calcul (ou viderait un cadeau prévu).
+  const envs = state.items.filter((i) => isEnvelope(i) && i.rec === 'mensuel' && itemApplies(i, key));
   for (const g of BUILTIN) {
     if (!g.words.some((w) => l.includes(w))) continue;
     if (g.kind === 'shopping') return envs.find((e) => e.cat === 'shopping');
@@ -239,11 +254,14 @@ function builtinEnvelope(state, label) {
 const STOP = new Set(['participation', 'remboursement', 'regularisation', 'retard', 'virement', 'abonnement', 'illimite', 'tranche', 'site', 'internet', 'courses', 'repas', 'exterieurs', 'sorties', 'restaurants', 'shopping', 'vetements', 'epargne']);
 const nameWords = (name) => clean(name).split(' ').filter((w) => w.length >= 3 && !STOP.has(w));
 
+/** Libellé de la banque, complété par le nom du commerçant quand le relevé le donne. */
+const fullLabel = (tx) => [tx.label, tx.name].filter(Boolean).join(' ');
+
 /** Lignes du budget qui peuvent recevoir une opération de ce mois-ci, selon son sens. */
 export function targetsFor(state, tx) {
   const key = tx.date.slice(0, 7);
   if (tx.credit) return state.items.filter((i) => i.cat === 'revenu' && itemApplies(i, key));
-  return state.items.filter((i) => i.cat !== 'revenu' && (isEnvelope(i) || itemApplies(i, key)));
+  return state.items.filter((i) => i.cat !== 'revenu' && itemApplies(i, key));
 }
 
 /**
@@ -251,14 +269,15 @@ export function targetsFor(state, tx) {
  *  1. une règle apprise lors d'un import précédent,
  *  2. le nom d'une ligne du budget présent dans le libellé (« PRLV CANAL+ » → Canal+),
  *  3. une enseigne connue (Carrefour → Courses, Deliveroo → Sorties, Zara → Shopping),
- *  4. sinon : dépense hors budget, ou crédit ignoré.
+ *  4. sinon : la ligne « vie courante » du mois s'il y en a une, dépense hors budget sinon. Un crédit est ignoré.
  */
 export function suggest(state, tx) {
   const key = tx.date.slice(0, 7);
   if (state.months?.[key]) return { target: 'ignore', why: 'closed' };
   const targets = targetsFor(state, tx);
   const ids = new Set(targets.map((t) => t.id));
-  const l = ` ${clean(tx.label)} `;
+  const text = fullLabel(tx);
+  const l = ` ${clean(text)} `;
 
   // Règle apprise : tous les mots du mot-clé sont dans le libellé. La plus précise (la plus longue) gagne.
   const rules = state.importRules || {};
@@ -283,9 +302,9 @@ export function suggest(state, tx) {
   if (scored.length) return { target: scored[0].it.id, why: 'name' };
 
   if (!tx.credit) {
-    const env = builtinEnvelope(state, tx.label);
+    const env = builtinEnvelope(state, text, key);
     if (env) return { target: env.id, why: 'shop' };
-    return { target: 'autre', why: 'default' };
+    return { target: expenseTarget(state, tx.date) ?? 'autre', why: 'default' };
   }
   return { target: 'ignore', why: 'default' };
 }
@@ -296,6 +315,42 @@ export function importedIds(state) {
   for (const e of state.expenses) if (e.bankId) s.add(e.bankId);
   for (const p of Object.values(state.paid || {})) if (p?.bankId) s.add(p.bankId);
   return s;
+}
+
+/** Date d'achat écrite dans le libellé (« CARTE 17/12/26 … ») : la banque enregistre souvent l'opération quelques jours après. */
+const purchaseDate = (tx) => parseDate(tx.label.match(/\b\d{2}\/\d{2}\/\d{2,4}\b/)?.[0]);
+const dayGap = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
+
+/**
+ * Propositions pour les opérations d'un relevé : [{ tx, suggested, why, target }].
+ * Une opération déjà comptée dans l'appli est proposée sur « Ignorer » (why: 'known') :
+ *  - elle fait partie du relevé qui a servi à remplir les chiffres de départ,
+ *  - une dépense saisie à la main a le même montant, à 3 jours près (chaque saisie ne sert qu'une fois),
+ *  - sa ligne du budget est déjà cochée à la main au même montant.
+ */
+export function proposeRows(state, txs) {
+  const { from, to, idPrefix } = REAL_STATEMENT;
+  const seeded = state.expenses.some((e) => String(e.id).startsWith(idPrefix));
+  const manual = state.expenses.filter((e) => !e.bankId);
+  const usedPaid = new Set();
+  const isKnown = (tx, s) => {
+    if (seeded && tx.date >= from && tx.date <= to) return true;
+    if (tx.credit) return false;
+    const dates = [tx.date, purchaseDate(tx)].filter(Boolean);
+    const gap = (e) => Math.min(...dates.map((d) => dayGap(d, e.date)));
+    const near = manual.filter((e) => Math.abs(e.amount - tx.amount) < 0.005 && gap(e) <= 3).sort((a, b) => gap(a) - gap(b))[0];
+    if (near) { manual.splice(manual.indexOf(near), 1); return true; }
+    const k = paidKey(tx.date.slice(0, 7), s.target);
+    const p = state.paid?.[k];
+    if (!p || p.bankId || usedPaid.has(k) || Math.abs(p.amount - tx.amount) >= 0.005) return false;
+    usedPaid.add(k);
+    return true;
+  };
+  return txs.map((tx) => {
+    const s = suggest(state, tx);
+    const r = s.why !== 'closed' && isKnown(tx, s) ? { target: 'ignore', why: 'known' } : s;
+    return { tx, suggested: r.target, why: r.why, target: r.target };
+  });
 }
 
 /**
@@ -311,12 +366,12 @@ export function applyImport(state, rows) {
   let count = 0;
   for (const { tx, target, suggested } of rows) {
     imported.add(tx.id);
-    const kw = keywordOf(tx.label);
+    const kw = keywordOf(tx.name || tx.label);
     if (kw && target !== suggested) importRules[kw] = target;
     if (target === 'ignore' || state.months?.[tx.date.slice(0, 7)]) continue;
     const it = items.get(target);
     if (target === 'autre' || isEnvelope(it)) {
-      expenses.push({ id: uid(), itemId: it ? it.id : null, amount: tx.amount, note: prettyLabel(tx.label), date: tx.date, bankId: tx.id });
+      expenses.push({ id: uid(), itemId: it ? it.id : null, amount: tx.amount, note: tx.name || prettyLabel(tx.label), date: tx.date, bankId: tx.id });
       count++;
     } else if (it) {
       const k = paidKey(tx.date.slice(0, 7), it.id);

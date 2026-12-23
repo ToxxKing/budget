@@ -9,7 +9,7 @@ import { buildClosing, editItem, shownAmount, salaryAt, isEnvelope, itemApplies,
 import { setSalaryAt } from '../lib/paie';
 import { confetti, confettiFrom } from '../lib/fx';
 import { AnimatedNumber } from './motion';
-import { BankImportSheet } from './bankImport';
+import { BankImportSheet, PasteSheet } from './bankImport';
 import { Sheet, Field, PrimaryBtn, GhostBtn, DangerBtn, Segmented, SwipeRow, MonthSelect } from './ui';
 
 function ConfirmDelete({ label, onConfirm }) {
@@ -574,5 +574,5 @@ export function CloseSheet() {
 }
 
 export function AllSheets() {
-  return (<><ExpenseSheet /><SalarySheet /><CashSheet /><ExpensesListSheet /><ItemSheet /><PotSheet /><AccountSheet /><CloseSheet /><BankImportSheet /></>);
+  return (<><ExpenseSheet /><SalarySheet /><CashSheet /><ExpensesListSheet /><ItemSheet /><PotSheet /><AccountSheet /><CloseSheet /><BankImportSheet /><PasteSheet /></>);
 }

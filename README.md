@@ -25,6 +25,9 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.10
+- « Coller mon relevé » : un relevé préparé hors de l'appli s'importe d'un seul geste, depuis le presse-papiers.
+
 ## Nouveautés de la version 4.9
 - L'import adapte le budget tout seul : les dépenses perso des mois suivants sont calculées au rythme réel du relevé, et les abonnements absents sont ajoutés. Tout reste modifiable, et un montant changé à la main n'est plus recalculé.
 - Un relevé déjà importé peut être rechoisi pour adapter le budget, sans rien compter deux fois.

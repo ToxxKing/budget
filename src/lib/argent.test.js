@@ -1,7 +1,7 @@
 import { gzipSync } from 'node:zlib';
 import { describe, it, expect } from 'vitest';
 import { defaultState } from './defaults';
-import { buildClosing, cashNow, currentCapital, lateLines, leftoverBefore, projectsView, setCash, spendDetail, spendable } from './engine';
+import { buildClosing, cashNow, currentCapital, currentKey, reopenCurrentMonth, lateLines, leftoverBefore, projectsView, setCash, spendDetail, spendable } from './engine';
 import { applyImport, addSubscriptions, cashFromStatement, findSubscriptions, importPack, importStatement, importedIds, proposeRows, readPack, statementBalance, suggest } from './bankImport';
 
 const dec23 = new Date(2026, 11, 23, 12);
@@ -167,5 +167,47 @@ describe('relevé préparé à coller', () => {
     expect(await readPack('bonjour')).toBe(null);
     expect(await readPack(code({ csv }).slice(0, -20))).toBe(null);
     expect(await readPack(`${code({ csv }).slice(0, -30)}.FIN`)).toBe(null);
+  });
+});
+
+describe('mois en cours clôturé trop tôt', () => {
+  const dec24 = new Date(2026, 11, 24, 0, 19);
+  const spend = (s, amount) => ({ ...s, expenses: [...s.expenses, { id: `z${amount}`, itemId: null, amount, note: '', date: '2026-12-24' }] });
+  const real = setCash(defaultState(), { bank: 300, aside: 800, at: '2026-12-23' }, dec24);
+
+  it('se rouvre : les dépenses comptent en décembre et le compte baisse', () => {
+    for (const assumeUnpaid of [false, true]) {
+      const s = reopenCurrentMonth(spend(closed(real, '2026-12', { assumeUnpaid }), 20), dec24);
+      expect(s.months).toEqual({});
+      expect(currentKey(s, dec24)).toBe('2026-12');
+      const settled = assumeUnpaid ? 192 : 0; // ce que la clôture avait compté comme payé
+      expect(cashNow(s, dec24)).toBeCloseTo(1100 - 20 - settled);
+    }
+    expect(reopenCurrentMonth(real, dec24)).toBe(real);
+  });
+
+  it('un relevé collé pendant ce temps peut être recollé, avec toutes ses dépenses', () => {
+    const csv = 'Date;Libellé;Montant\n2026-12-22;CARTE 22/12/26 SNACK CB*0000;-8,00\n';
+    const lost = importPack(closed(defaultState(), '2026-12'), { csv }, dec24).state;
+    expect(lost.expenses.some((e) => e.bankId)).toBe(false);
+    const again = importPack(reopenCurrentMonth(lost, dec24), { csv }, dec24).state;
+    expect(again.expenses.filter((e) => e.bankId)).toHaveLength(1);
+  });
+
+  it('une dépense ajoutée après coup dans un mois terminé et clôturé compte aussi', () => {
+    const s = closed(real, '2026-12', { assumeUnpaid: false });
+    expect(cashNow(spend(s, 20), jan5)).toBeCloseTo(cashNow(s, jan5) - 20);
+    expect(spendable(spend(s, 20), jan5).amount).toBeCloseTo(spendable(s, jan5).amount - 20);
+  });
+
+  it('modifier ou supprimer une dépense corrige le compte, et le relevé ne la compte pas deux fois', () => {
+    const s = spend(real, 20);
+    expect(cashNow(s, dec24)).toBe(1080);
+    expect(cashNow({ ...s, expenses: s.expenses.map((e) => (e.id === 'z20' ? { ...e, amount: 25 } : e)) }, dec24)).toBe(1075);
+    expect(cashNow({ ...s, expenses: s.expenses.filter((e) => e.id !== 'z20') }, dec24)).toBe(1100);
+    const csv = 'Date;Libellé;Libellé Suggéré;Solde;Solde\n2026-12-26;CARTE 24/12/26 SNACK CB*0000;Snack;-20,00;280.00\n';
+    const after = importPack(s, { csv, aside: 800 }, new Date(2026, 11, 27)).state;
+    expect(after.expenses).toHaveLength(s.expenses.length);
+    expect(cashNow(after, new Date(2026, 11, 27))).toBe(1080);
   });
 });

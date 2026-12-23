@@ -98,7 +98,9 @@ export function ExpenseSheet() {
     const id = uid();
     update((s) => ({ ...s, expenses: [...s.expenses, { id, ...data }] }));
     confettiFrom(ev?.currentTarget || document.activeElement, { count: 22, power: 0.8 });
-    notify(`Noté : −${eur(val)}`, 'good',
+    // Dit où la dépense est comptée et ce qu'il reste sur le compte.
+    const left = state.cash ? ` · compte ${eur(cashNow(state) - val - state.cash.aside)}` : '';
+    notify(`−${eur(val)} en ${monthName(date.slice(0, 7)).toLowerCase()}${left}`, 'good',
       { label: 'Annuler', run: () => { update((s) => ({ ...s, expenses: s.expenses.filter((x) => x.id !== id) })); notify('Dépense annulée'); } });
     closeSheet();
   };

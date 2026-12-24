@@ -208,7 +208,7 @@ export function usePasteImport() {
     const res = pack && importPack(state, pack);
     if (!res) { openSheet('paste', { error: !!String(text ?? '').trim() }); return; }
     updateUndoable(() => res.state, pack.plan ? 'Plan appliqué' : 'Relevé importé', 'good');
-    openSheet('paste', { before: state, count: res.prepared?.rows.filter((r) => r.target !== 'ignore').length ?? 0, subs: res.prepared?.subs ?? [], notes: pack.notes });
+    openSheet('paste', { before: state, count: res.prepared?.rows.filter((r) => r.target !== 'ignore').length ?? 0, subs: (res.prepared?.subs ?? []).filter((x) => !pack.plan?.stop?.includes(x.name)), notes: pack.notes });
   };
   const paste = async () => {
     let text = '';

@@ -25,6 +25,9 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.15
+- Un plan collé peut arrêter des abonnements et retirer des lignes à payer. Le relevé suivant ne les rajoute pas.
+
 ## Nouveautés de la version 4.14
 - Un plan collé peut aussi compter la prime PEAK. Un plan corrigé, collé par-dessus le premier, garde le solde et les dépenses notées depuis.
 

@@ -207,8 +207,8 @@ export function usePasteImport() {
     const pack = await readPack(text);
     const res = pack && importPack(state, pack);
     if (!res) { openSheet('paste', { error: !!String(text ?? '').trim() }); return; }
-    updateUndoable(() => res.state, 'Relevé importé', 'good');
-    openSheet('paste', { before: state, count: res.prepared.rows.filter((r) => r.target !== 'ignore').length, subs: res.prepared.subs });
+    updateUndoable(() => res.state, pack.plan ? 'Plan appliqué' : 'Relevé importé', 'good');
+    openSheet('paste', { before: state, count: res.prepared?.rows.filter((r) => r.target !== 'ignore').length ?? 0, subs: res.prepared?.subs ?? [], notes: pack.notes });
   };
   const paste = async () => {
     let text = '';
@@ -224,15 +224,16 @@ export function PasteSheet() {
   const [text, setText] = useState('');
   const open = sheet?.type === 'paste';
   if (!open) return null;
-  const { before, count, subs, error } = sheet.data;
+  const { before, count, subs, notes, error } = sheet.data;
   const close = () => { setText(''); closeSheet(); };
 
   if (before) {
     const lines = [
-      ['Dépenses ajoutées', count],
+      count > 0 && ['Dépenses ajoutées', count],
       state.cash && ['Sur ton compte', eur(cashNow(state) - state.cash.aside)],
       state.cash && ['De côté pour tes projets', eur(state.cash.aside)],
-      state.autoDaily != null && ['Dépenses perso par mois', eur(state.autoDaily)],
+      ...(notes || []),
+      !notes && state.autoDaily != null && ['Dépenses perso par mois', eur(state.autoDaily)],
       subs.length > 0 && ['Abonnements ajoutés', subs.map((x) => x.name).join(', ')],
     ].filter(Boolean);
     return (
@@ -246,7 +247,7 @@ export function PasteSheet() {
     );
   }
   return (
-    <Sheet open onClose={close} title="Coller mon relevé">
+    <Sheet open onClose={close} title="Coller le texte de Claude">
       {error && <div className="mb-4 rounded-2xl border border-bad/40 bg-bad/10 p-4 text-[14px] text-bad flex gap-2"><AlertTriangle size={18} className="shrink-0" />Ce n'est pas le bon texte. Copie celui préparé par Claude en entier, de BUDGET1 à FIN.</div>}
       <Field label="Le texte préparé par Claude" hint="Appuie longtemps dans la case, puis choisis Coller.">
         <textarea id="paste-text" value={text} onChange={(e) => setText(e.target.value)} rows={5} placeholder="BUDGET1…" className="input w-full !text-[16px]" />

@@ -14,6 +14,7 @@
  *  - charge fixe, dette, épargne, revenu    → la ligne est cochée « payée » / « reçue » au montant réel
  */
 import { REAL_STATEMENT } from './defaults';
+import { applyPlan } from './plan';
 import { asideGuess, cashNow, expenseTarget, isEnvelope, itemApplies, lateLines, paidKey, setCash } from './engine';
 import { addMonths, daysInMonth } from './dates';
 import { uid } from './format';
@@ -547,7 +548,7 @@ export function prepareImport(state, text) {
 
 /* ---------- Relevé préparé, à coller ---------- */
 /**
- * Lit un texte préparé hors de l'appli : « BUDGET1.<gzip en base64url>.FIN », qui contient { csv, aside }.
+ * Lit un texte préparé hors de l'appli : « BUDGET1.<gzip en base64url>.FIN », qui contient { csv, aside, plan }.
  * Le texte autour, les espaces et les retours à la ligne ajoutés par une copie sont ignorés. null si ce n'en est pas un.
  */
 export async function readPack(text) {
@@ -557,16 +558,20 @@ export async function readPack(text) {
     const bin = atob(m[1].replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/'));
     const stream = new Blob([Uint8Array.from(bin, (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
     const pack = JSON.parse(await new Response(stream).text());
-    return typeof pack?.csv === 'string' ? pack : null;
+    return typeof pack?.csv === 'string' || pack?.plan ? pack : null;
   } catch (e) {
     return null;
   }
 }
 
-/** Import complet d'un relevé préparé, avec toutes les propositions acceptées : { state, daily, prepared }, ou null. */
+/**
+ * Import d'un texte préparé, avec toutes les propositions acceptées : { state, daily, prepared }, ou null.
+ * Il contient un relevé (csv), un plan, ou les deux ; le plan passe en dernier et l'emporte.
+ */
 export function importPack(state, pack, now = new Date()) {
-  const prepared = prepareImport(state, pack.csv);
-  if (!prepared) return null;
+  const prepared = pack.csv ? prepareImport(state, pack.csv) : null;
+  if (!prepared && !pack.plan) return null;
   const aside = Number.isFinite(pack.aside) ? pack.aside : asideGuess(state);
-  return { ...importStatement(state, { ...prepared, aside }, now), prepared };
+  const res = prepared ? importStatement(state, { ...prepared, aside }, now) : { state, daily: null };
+  return { ...res, state: pack.plan ? applyPlan(res.state, pack.plan, now) : res.state, prepared };
 }

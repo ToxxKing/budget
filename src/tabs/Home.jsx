@@ -7,6 +7,7 @@ import { canClose, cashNow, expensesOf, firstOpenMonth, projectsView, salaryAt, 
 import { isIOS, isStandalone } from '../lib/storage';
 import { AnimatedNumber } from '../components/motion';
 import { SunsetSky } from '../components/sunset';
+import { weekView } from '../lib/plan';
 import { usePasteImport } from '../components/bankImport';
 
 export const dayMonth = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
@@ -55,6 +56,8 @@ export default function Home() {
   const closeSoon = canClose(state, openKey, now);
   const spentMonth = expensesOf(state, tKey).reduce((a, e) => a + e.amount, 0);
   const negative = sp.amount < 0;
+  // Avec un budget par semaine, c'est lui la réponse à « combien je peux dépenser ? ». Un manque passe avant.
+  const week = negative ? null : weekView(state, now);
 
   return (
     <div className="flex flex-col gap-3 pt-4">
@@ -72,14 +75,16 @@ export default function Home() {
           </div>
         </header>
         <div className="px-1 pt-7">
-          <div className="text-[16px] font-bold leading-snug">{negative ? `Fin ${until}, il te manquera` : `Encore à dépenser avant ta paie du ${dayMonth(sp.payday)}`}</div>
-          <AnimatedNumber value={Math.abs(sp.amount)} format={(v) => eur(v, 0)} className="num block mt-1 text-[clamp(56px,19vw,76px)] font-extrabold tracking-[-0.04em] leading-none" />
+          <div className="text-[16px] font-bold leading-snug">{week ? (week.left >= 0 ? 'Encore à dépenser jusqu\'à dimanche' : 'Cette semaine, tu as dépassé de') : negative ? `Fin ${until}, il te manquera` : `Encore à dépenser avant ta paie du ${dayMonth(sp.payday)}`}</div>
+          <AnimatedNumber value={Math.abs(week ? week.left : sp.amount)} format={(v) => eur(v, 0)} className="num block mt-1 text-[clamp(56px,19vw,76px)] font-extrabold tracking-[-0.04em] leading-none" />
           {/* Colonne étroite : le texte ne passe jamais devant le soleil */}
           <div className="mt-3 min-h-[92px] max-w-[56%]">
-            {negative
+            {week
+              ? <><div className="text-[19px] font-bold">sur {eur(week.amount, 0)} par semaine</div><div className="text-[13.5px] font-semibold mt-0.5">Il te restera {eur(sp.amount, 0)} fin {until}, une fois tout payé</div></>
+              : negative
               ? <div className="text-[15px] font-bold leading-snug">une fois tout payé, projets compris. Garde ou gagne cette somme d'ici là, et ça passe.</div>
               : <div className="text-[19px] font-bold">soit {eur(sp.perDay, 0)} par jour</div>}
-            {sp.protects && !negative && <div className="text-[13.5px] font-semibold mt-0.5">Projets déjà mis à part</div>}
+            {sp.protects && !negative && !week && <div className="text-[13.5px] font-semibold mt-0.5">Projets déjà mis à part</div>}
           </div>
           <div className="h-[104px] pt-3">
             {detail && (
@@ -125,11 +130,11 @@ export default function Home() {
         </div>
       )}
 
-      {/* Tant qu'aucun relevé n'a adapté le budget : import préparé par Claude, en un geste */}
-      {state.autoDaily == null && (
+      {/* Tant qu'aucun plan n'a été collé : relevé ou plan préparé par Claude, en un geste */}
+      {!state.planAt && (
         <button onClick={paste} className="press rounded-[24px] bg-mint text-mint-ink px-[18px] py-4 flex items-center gap-3 text-left">
           <span className="h-11 w-11 rounded-[14px] bg-mint-ink text-mint grid place-items-center shrink-0"><ClipboardPaste size={22} /></span>
-          <span className="flex-1"><b className="block text-[18px] font-extrabold leading-tight">Coller mon relevé</b><span className="text-[13px] font-semibold">Copie le texte de Claude, puis touche ici</span></span>
+          <span className="flex-1"><b className="block text-[18px] font-extrabold leading-tight">Coller mon plan</b><span className="text-[13px] font-semibold">Copie le texte de Claude, puis touche ici</span></span>
         </button>
       )}
 

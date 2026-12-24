@@ -25,6 +25,10 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.13
+- Un plan de budget préparé hors de l'appli se colle d'un geste : argent réel, lignes modifiées, reports et budget par semaine. Les dépenses saisies ne changent pas.
+- Budget par semaine : l'accueil dit ce qu'il reste à dépenser jusqu'à dimanche. Il se change en touchant « Sur ton compte ».
+
 ## Nouveautés de la version 4.12
 - **Nouveau style « coucher de soleil »** sur tous les écrans : fond bleu nuit, cartes ambre, corail et menthe, police Gabarito (embarquée et mise en cache pour marcher hors connexion). Sur l'accueil, le soleil descend à mesure que la paie approche.
 - Nouvelle icône. Sur un iPhone où l'appli est déjà installée, iOS garde l'ancienne icône.

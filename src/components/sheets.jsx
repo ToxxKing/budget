@@ -7,6 +7,7 @@ import { eur, parseAmount, toInput, uid } from '../lib/format';
 import { formatDay, monthLabel, monthName, monthRange, todayDayKey, todayKey } from '../lib/dates';
 import { buildClosing, editItem, shownAmount, salaryAt, isEnvelope, itemApplies, shares, expenseTarget, asideGuess, cashNow, setCash } from '../lib/engine';
 import { setSalaryAt } from '../lib/paie';
+import { setWeekly } from '../lib/plan';
 import { confetti, confettiFrom } from '../lib/fx';
 import { AnimatedNumber } from './motion';
 import { BankImportSheet, PasteSheet } from './bankImport';
@@ -399,8 +400,10 @@ export function CashSheet() {
   const open = sheet?.type === 'cash';
   const [bank, setBank] = useState('');
   const [aside, setAside] = useState('');
+  const [week, setWeek] = useState('');
   useEffect(() => {
     if (!open) return;
+    setWeek(toInput(state.weekly?.amount));
     setBank(state.cash ? toInput(Math.round((cashNow(state) - state.cash.aside) * 100) / 100) : '');
     setAside(toInput(asideGuess(state)));
   }, [open]); // eslint-disable-line
@@ -410,7 +413,11 @@ export function CashSheet() {
   const save = (e) => {
     e.preventDefault();
     if (!bank.trim()) return;
-    updateUndoable((s) => setCash(s, { bank: bankValue, aside: parseAmount(aside), at: todayDayKey() }), 'Ton argent est à jour', 'good');
+    const w = parseAmount(week);
+    updateUndoable((s) => {
+      const next = setCash(s, { bank: bankValue, aside: parseAmount(aside), at: todayDayKey() });
+      return s.weekly && w > 0 && w !== s.weekly.amount ? setWeekly(next, w) : next;
+    }, 'Ton argent est à jour', 'good');
     closeSheet();
   };
   return (
@@ -422,6 +429,11 @@ export function CashSheet() {
         <Field label="De côté pour mes projets (€)" hint="Espèces, autre banque… ce qui n'est pas sur ce compte.">
           <input id="cash-aside" inputMode="decimal" value={aside} onChange={(e) => setAside(e.target.value)} placeholder="0" className="input num w-full !text-[24px] font-bold" />
         </Field>
+        {state.weekly && (
+          <Field label="Mes dépenses perso par semaine (€)" hint="Le montant à ne pas dépasser, affiché sur l'accueil.">
+            <input id="cash-week" inputMode="decimal" value={week} onChange={(e) => setWeek(e.target.value)} placeholder="0" className="input num w-full !text-[24px] font-bold" />
+          </Field>
+        )}
         <PrimaryBtn type="submit" disabled={!bank.trim()}>Enregistrer</PrimaryBtn>
       </form>
     </Sheet>

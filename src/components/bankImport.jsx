@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ClipboardPaste, Landmark, Upload, AlertTriangle, Sparkles, Check } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { CATS } from '../lib/defaults';
-import { removedBy } from '../lib/plan';
+import { packProblem, removedBy } from '../lib/plan';
 import { eur, parseAmount, toInput } from '../lib/format';
 import { formatDay, monthLabel } from '../lib/dates';
 import { asideGuess, cashNow, isEnvelope } from '../lib/engine';
@@ -206,6 +206,8 @@ export function usePasteImport() {
   const { state, update, openSheet } = useApp();
   const run = async (text) => {
     const pack = await readPack(text);
+    const problem = pack && packProblem(state, pack);
+    if (problem) { openSheet('paste', { error: problem }); return; }
     const res = pack && importPack(state, pack);
     if (!res) { openSheet('paste', { error: !!String(text ?? '').trim() }); return; }
     // Pas de message « Annuler » : il couvrirait le bouton « Voir mon budget », et la feuille propose déjà l'annulation.
@@ -220,6 +222,12 @@ export function usePasteImport() {
   return { paste, run };
 }
 
+const PASTE_ERRORS = {
+  true: "Ce n'est pas le bon texte. Copie celui préparé par Claude en entier, de BUDGET1 à FIN.",
+  old: "Ce texte est plus ancien que le plan déjà dans l'appli. Rien n'a changé. Copie le dernier texte de Claude.",
+  update: "L'appli n'est pas encore à jour. Rien n'a changé. Ferme-la complètement, rouvre-la avec internet, attends 10 secondes et recolle.",
+};
+
 export function PasteSheet() {
   const { state, sheet, closeSheet, replaceState, notify, go } = useApp();
   const { run } = usePasteImport();
@@ -231,6 +239,7 @@ export function PasteSheet() {
 
   if (before) {
     const lines = [
+      state.planRev && ['Plan', `${formatDay(state.planRev.slice(0, 10))} à ${state.planRev.slice(11)}`],
       count > 0 && ['Dépenses ajoutées', count],
       state.cash && ['Sur ton compte', eur(cashNow(state) - state.cash.aside)],
       state.cash && ['De côté pour tes projets', eur(state.cash.aside)],
@@ -251,7 +260,7 @@ export function PasteSheet() {
   }
   return (
     <Sheet open onClose={close} title="Coller le texte de Claude">
-      {error && <div className="mb-4 rounded-2xl border border-bad/40 bg-bad/10 p-4 text-[14px] text-bad flex gap-2"><AlertTriangle size={18} className="shrink-0" />Ce n'est pas le bon texte. Copie celui préparé par Claude en entier, de BUDGET1 à FIN.</div>}
+      {error && <div className="mb-4 rounded-2xl border border-bad/40 bg-bad/10 p-4 text-[14px] text-bad flex gap-2"><AlertTriangle size={18} className="shrink-0" />{PASTE_ERRORS[error] || PASTE_ERRORS.true}</div>}
       <Field label="Le texte préparé par Claude" hint="Appuie longtemps dans la case, puis choisis Coller.">
         <textarea id="paste-text" value={text} onChange={(e) => setText(e.target.value)} rows={5} placeholder="BUDGET1…" className="input w-full !text-[16px]" />
       </Field>

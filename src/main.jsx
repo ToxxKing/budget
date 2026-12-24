@@ -9,6 +9,12 @@ import App from './App';
 import './index.css';
 
 // Service worker : met l'appli en cache pour l'ouvrir sans connexion, et se met à jour tout seul.
-registerSW({ immediate: true });
+// Sur iPhone, l'appli reste souvent ouverte en arrière-plan : on cherche aussi une mise à jour à chaque retour.
+registerSW({
+  immediate: true,
+  onRegisteredSW(url, reg) {
+    document.addEventListener('visibilitychange', () => { if (reg && document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  },
+});
 
 createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>);

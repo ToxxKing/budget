@@ -5,22 +5,78 @@
  *   at: 'AAAA-MM-JJ',                 jour où les montants ont été donnés
  *   cash: { bank, aside },            argent réel ce jour-là
  *   lines: [{ id, set, overrides, unpaid, keepIfPaid }],
+ *   only: true,                       lines est tout le budget : le reste s'arrête et ne compte plus
  *   stop: ['ugc', 'Netflix'],         lignes à arrêter après le mois de at, citées par id ou par nom
  *   peak: { count, payKey },          prime PEAK : comptée ou non, et avec quelle paie
  *   weekly: { amount, until },        budget perso par semaine, jusqu'au jour until
  * }
  */
 import { addMonths, dayKeyOf, monthKeyOf } from './dates';
-import { itemApplies, setCash } from './engine';
+import { expensesOf, isEnvelope, itemApplies, paidKey, setCash } from './engine';
 import { round2 } from './format';
 import { mergePays } from './paie';
+
+/** Une ligne payée au moins une fois, ou avec des dépenses, garde son histoire. */
+const paidOnce = (state, id) => Object.keys(state.paid).some((k) => k.endsWith(`:${id}`));
+const usedIn = (state) => (it) => paidOnce(state, it.id) || state.expenses.some((e) => e.itemId === it.id);
+
+/** Ce qui n'est pas encore payé d'une ligne mensuelle au mois key ne compte plus : son montant devient ce qui est déjà dépensé. */
+const settleMonth = (state, it, key) => {
+  if (it.rec !== 'mensuel' || !itemApplies(it, key) || state.paid[paidKey(key, it.id)]) return it;
+  const spent = isEnvelope(it) ? expensesOf(state, key, it.id).reduce((a, e) => a + e.amount, 0) : 0;
+  return { ...it, overrides: { ...it.overrides, [key]: round2(spent) } };
+};
+
+/**
+ * Plan complet (only) : les lignes du plan remplacent tout le budget, quelles que soient celles du téléphone.
+ * Les dépenses et les lignes déjà payées restent, sans rien ajouter à payer. Un plan complet déjà collé peut l'être à nouveau.
+ */
+function replaceLines(state, lines, key) {
+  const used = usedIn(state);
+  const past = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => k <= key));
+  const listed = lines.map((l) => {
+    const old = state.items.find((i) => i.id === l.id);
+    if (old && old.rec === 'ponctuel' && l.keepIfPaid && paidOnce(state, l.id)) return old;
+    const item = { id: l.id, ...l.set };
+    if (old?.rec === 'mensuel' && item.rec === 'mensuel' && itemApplies(old, key)) {
+      if (old.from) item.from = old.from < (item.from || old.from) ? old.from : item.from ?? old.from; else delete item.from;
+    }
+    const settled = settleMonth(state, { ...item, overrides: past(old?.overrides) }, key);
+    const overrides = { ...settled.overrides, ...l.overrides };
+    if (Object.keys(overrides).length) return { ...item, overrides };
+    return item;
+  });
+  const ids = new Set(lines.map((l) => l.id));
+  const removed = [];
+  const rest = state.items.filter((i) => !ids.has(i.id)).flatMap((it) => {
+    const active = it.rec === 'mensuel' ? !(it.until <= key) : !state.paid[paidKey(it.month, it.id)] && it.amount > 0;
+    if (active) removed.push(it.name);
+    if (!used(it)) return [];
+    if (it.rec === 'mensuel') return [it.until < key ? it : settleMonth(state, { ...it, until: key }, key)];
+    if (paidOnce(state, it.id)) return [it];
+    const month = it.month < key ? it.month : key;
+    return [{ ...it, month, amount: isEnvelope(it) ? round2(expensesOf(state, month, it.id).reduce((a, e) => a + e.amount, 0)) : 0 }];
+  });
+  // Les lignes du plan d'abord : une nouvelle dépense va dans la « vie courante » du plan.
+  return { ...state, items: [...listed, ...rest], meta: { ...state.meta, lastItemId: null }, seenSubs: [...new Set([...(state.seenSubs || []), ...removed])] };
+}
+
+/** Noms des lignes qu'un plan complet va retirer du budget, pour les montrer à l'utilisateur. */
+export function removedBy(state, plan) {
+  if (!plan?.only) return [];
+  const key = plan.at.slice(0, 7);
+  const ids = new Set(plan.lines.map((l) => l.id));
+  const names = new Set(plan.lines.map((l) => l.set?.name));
+  return [...new Set(state.items.filter((i) => !ids.has(i.id) && !names.has(i.name))
+    .filter((i) => (i.rec === 'mensuel' ? !(i.until <= key) : !state.paid[paidKey(i.month, i.id)] && i.amount > 0)).map((i) => i.name))];
+}
 
 /**
  * Arrête des lignes : une charge déjà en cours s'arrête à la fin du mois key, une ligne payée ou utilisée garde son histoire,
  * le reste est supprimé. Un relevé importé plus tard ne propose plus ces abonnements.
  */
 function stopLines(state, names, key) {
-  const used = (it) => Object.keys(state.paid).some((k) => k.endsWith(`:${it.id}`)) || state.expenses.some((e) => e.itemId === it.id);
+  const used = usedIn(state);
   const items = state.items.flatMap((it) => {
     if (!names.includes(it.id) && !names.includes(it.name)) return [it];
     if (it.rec === 'mensuel' && (used(it) || itemApplies(it, key))) return [{ ...it, until: key }];
@@ -33,7 +89,7 @@ function stopLines(state, names, key) {
 export function applyPlan(state, plan, now = new Date()) {
   let items = [...state.items];
   let paid = { ...state.paid };
-  for (const l of plan.lines || []) {
+  for (const l of plan.only ? [] : plan.lines || []) {
     const old = items.find((i) => i.id === l.id);
     const isPaid = Object.keys(paid).some((k) => k.endsWith(`:${l.id}`));
     if (l.keepIfPaid && isPaid) continue;
@@ -45,6 +101,10 @@ export function applyPlan(state, plan, now = new Date()) {
   }
   // autoDaily non nul : le prochain relevé ne recalculera pas les dépenses perso fixées par le plan.
   let next = { ...state, items, paid, planAt: plan.at, autoDaily: state.autoDaily ?? 0 };
+  if (plan.only) {
+    for (const l of plan.lines.filter((x) => x.unpaid)) next.paid = Object.fromEntries(Object.entries(next.paid).filter(([k]) => !k.endsWith(`:${l.id}`)));
+    next = replaceLines(next, plan.lines, plan.at.slice(0, 7));
+  }
   if (plan.stop) next = stopLines(next, plan.stop, plan.at.slice(0, 7));
   if (plan.weekly) next.weekly = { from: plan.at, ...plan.weekly };
   if (plan.peak && next.settings.mission?.peak) {

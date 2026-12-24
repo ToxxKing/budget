@@ -49,6 +49,7 @@ export default function Depenses() {
 
   // Échéances : charges, dettes, virement épargne, revenus annexes
   const dues = [...plan.lines, ...plan.savingsLines, ...plan.incomes]
+    .filter((it) => it.amount > 0 || state.paid[paidKey(key, it.id)]) // ligne mise à 0 pour ce mois : rien à payer
     .map((it) => ({ it, k: paidKey(key, it.id), info: dueInfo(it, key, now) }))
     .sort((a, b) => {
       const pa = !!state.paid[a.k], pb = !!state.paid[b.k];

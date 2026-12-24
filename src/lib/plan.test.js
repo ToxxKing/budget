@@ -1,0 +1,76 @@
+import { describe, it, expect } from 'vitest';
+import { defaultState } from './defaults';
+import { cashNow, planMonth, spendDetail, spendable } from './engine';
+import { importPack } from './bankImport';
+import { applyPlan, setWeekly, weekView } from './plan';
+
+// Montants inventés.
+const day = (d) => new Date(2026, 11, d, 12);
+const exp = (id, amount, date, itemId = null) => ({ id, itemId, amount, note: '', date });
+const plan = {
+  at: '2026-12-21',
+  cash: { bank: 111, aside: 222 },
+  lines: [
+    { id: 'maman', overrides: { '2027-01': 33, '2027-02': 0 } },
+    { id: 'nordine', set: { month: '2027-04' }, keepIfPaid: true },
+    { id: 'site-1', set: { month: '2027-01' }, unpaid: true },
+    { id: 'perso', set: { amount: 130, from: '2026-12' }, overrides: { '2026-12': 40 } },
+    { id: 'scooter', set: { amount: 999, name: 'Scooter', cat: 'projet', rec: 'ponctuel', month: '2027-01' } },
+    { id: 'disparue', set: { amount: 5 } },
+  ],
+  weekly: { amount: 30, until: '2027-02-28' },
+};
+
+describe('plan collé', () => {
+  it('change les lignes citées et garde les dépenses saisies', () => {
+    const s = defaultState();
+    s.expenses.push(exp('a', 10, '2026-12-20'), exp('b', 7, '2026-12-22'));
+    s.paid['2026-12:site-1'] = { at: 'x', amount: 300 };
+    const r = importPack(s, { plan }, day(22)).state;
+    expect(r.expenses).toEqual(s.expenses);
+    expect(cashNow(r, day(22))).toBe(326); // 333 moins la dépense du lendemain
+    expect(planMonth(r, '2027-01').lines.find((l) => l.id === 'maman').amount).toBe(33);
+    expect(planMonth(r, '2027-02').lines.find((l) => l.id === 'maman').amount).toBe(0);
+    expect(planMonth(r, '2027-03').lines.find((l) => l.id === 'maman').amount).toBe(200);
+    expect(planMonth(r, '2026-12').lines.some((l) => l.id === 'nordine')).toBe(false);
+    expect(r.paid['2026-12:site-1']).toBeUndefined();
+    expect(r.items.some((i) => i.id === 'disparue')).toBe(false);
+    const d = spendDetail(r, day(22));
+    expect(d.have + d.income - d.bills - d.projects).toBeCloseTo(spendable(r, day(22)).amount);
+    // Coller deux fois ne change rien.
+    expect(importPack(r, { plan }, day(22)).state).toEqual(r);
+  });
+
+  it('une dette déjà payée n\'est pas reportée, un projet supprimé est recréé', () => {
+    const s = defaultState();
+    s.paid['2026-12:nordine'] = { at: 'x', amount: 100 };
+    s.items = s.items.filter((i) => i.id !== 'scooter');
+    const r = applyPlan(s, plan, day(22));
+    expect(r.items.find((i) => i.id === 'nordine').month).toBe('2026-12');
+    expect(r.items.find((i) => i.id === 'scooter').amount).toBe(999);
+  });
+
+  it('un relevé importé après ne change pas les dépenses perso du plan', () => {
+    const r = applyPlan(defaultState(), plan, day(22));
+    const csv = 'Date;Libellé;Montant\n2026-12-20;CARTE SNACK;-80,00\n2026-12-28;CARTE LIBRAIRIE;-70,00\n';
+    expect(importPack(r, { csv }, day(29)).state.items.find((i) => i.id === 'perso').amount).toBe(130);
+  });
+});
+
+describe('budget par semaine', () => {
+  it('compte du lundi au dimanche, à partir du jour du plan, sans les cadeaux ni les charges', () => {
+    const s = applyPlan(defaultState(), { ...plan, at: '2026-12-23' }, day(23));
+    s.expenses = [exp('a', 50, '2026-12-22'), exp('b', 12, '2026-12-23'), exp('c', 5, '2026-12-24', 'perso'), exp('d', 40, '2026-12-24', 'cadeau-salma')];
+    expect(weekView(s, day(24))).toEqual({ amount: 30, spent: 17, left: 13 });
+    expect(weekView(s, day(28))).toEqual({ amount: 30, spent: 0, left: 30 }); // lundi suivant
+    expect(weekView(s, new Date(2027, 2, 1))).toBe(null);
+    expect(weekView(defaultState(), day(24))).toBe(null);
+  });
+
+  it('changer le montant change aussi les mois suivants', () => {
+    const s = setWeekly(applyPlan(defaultState(), plan, day(22)), 60, day(22));
+    expect(weekView(s, day(22)).amount).toBe(60);
+    expect(planMonth(s, '2027-01').byCat.vie).toBe(260);
+    expect(planMonth(s, '2026-12').byCat.vie).toBe(40);
+  });
+});

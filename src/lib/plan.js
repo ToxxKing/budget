@@ -5,12 +5,14 @@
  *   at: 'AAAA-MM-JJ',                 jour où les montants ont été donnés
  *   cash: { bank, aside },            argent réel ce jour-là
  *   lines: [{ id, set, overrides, unpaid, keepIfPaid }],
+ *   peak: { count, payKey },          prime PEAK : comptée ou non, et avec quelle paie
  *   weekly: { amount, until },        budget perso par semaine, jusqu'au jour until
  * }
  */
 import { addMonths, dayKeyOf, monthKeyOf } from './dates';
 import { itemApplies, setCash } from './engine';
 import { round2 } from './format';
+import { mergePays } from './paie';
 
 /** Modifie les lignes du budget citées par le plan, ajoute celles qui manquent. Les dépenses saisies ne sont jamais touchées. */
 export function applyPlan(state, plan, now = new Date()) {
@@ -29,7 +31,12 @@ export function applyPlan(state, plan, now = new Date()) {
   // autoDaily non nul : le prochain relevé ne recalculera pas les dépenses perso fixées par le plan.
   let next = { ...state, items, paid, planAt: plan.at, autoDaily: state.autoDaily ?? 0 };
   if (plan.weekly) next.weekly = { from: plan.at, ...plan.weekly };
-  if (plan.cash) {
+  if (plan.peak && next.settings.mission?.peak) {
+    const mission = { ...next.settings.mission, peak: { ...next.settings.mission.peak, ...plan.peak } };
+    next.settings = { ...next.settings, mission, salaryChanges: mergePays(next.settings.salaryChanges, mission) };
+  }
+  // Plan corrigé, collé par-dessus un plan du même jour : l'argent réel a déjà été donné et suit les dépenses depuis.
+  if (plan.cash && !(state.planAt >= plan.at)) {
     // Dépenses saisies pour un jour d'après : elles ne sont pas encore dans l'argent donné.
     const since = state.expenses.filter((e) => e.date > plan.at).reduce((a, e) => a + e.amount, 0);
     next = setCash(next, { bank: round2(plan.cash.bank - since), aside: plan.cash.aside, at: plan.at }, now);

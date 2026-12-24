@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { defaultState } from './defaults';
-import { cashNow, planMonth, spendDetail, spendable } from './engine';
+import { cashNow, planMonth, salaryAt, spendDetail, spendable } from './engine';
 import { importPack } from './bankImport';
 import { applyPlan, setWeekly, weekView } from './plan';
 
@@ -54,6 +54,19 @@ describe('plan collé', () => {
     const r = applyPlan(defaultState(), plan, day(22));
     const csv = 'Date;Libellé;Montant\n2026-12-20;CARTE SNACK;-80,00\n2026-12-28;CARTE LIBRAIRIE;-70,00\n';
     expect(importPack(r, { csv }, day(29)).state.items.find((i) => i.id === 'perso').amount).toBe(130);
+  });
+});
+
+describe('plan corrigé, collé après le premier', () => {
+  it('garde l\'argent réel qui a bougé depuis, et compte la prime', () => {
+    const first = applyPlan(defaultState(), plan, day(21));
+    first.expenses = [...first.expenses, exp('a', 10, '2026-12-21')];
+    expect(cashNow(first, day(21))).toBe(323);
+    const second = applyPlan(first, { ...plan, peak: { count: true, payKey: '2027-01' }, lines: [{ id: 'frais', set: { name: 'Frais', amount: 12, cat: 'projet', rec: 'ponctuel', month: '2027-01' } }] }, day(21));
+    expect(cashNow(second, day(21))).toBe(323);
+    expect(second.items.find((i) => i.id === 'frais').amount).toBe(12);
+    expect(salaryAt(second, '2027-01')).toBeGreaterThan(salaryAt(first, '2027-01'));
+    expect(salaryAt(second, '2027-02')).toBeGreaterThan(salaryAt(first, '2027-02')); // fin de mission calculée aussi sur la prime
   });
 });
 

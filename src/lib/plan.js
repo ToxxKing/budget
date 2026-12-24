@@ -5,6 +5,7 @@
  *   at: 'AAAA-MM-JJ',                 jour où les montants ont été donnés
  *   cash: { bank, aside },            argent réel ce jour-là
  *   lines: [{ id, set, overrides, unpaid, keepIfPaid }],
+ *   stop: ['ugc', 'Netflix'],         lignes à arrêter après le mois de at, citées par id ou par nom
  *   peak: { count, payKey },          prime PEAK : comptée ou non, et avec quelle paie
  *   weekly: { amount, until },        budget perso par semaine, jusqu'au jour until
  * }
@@ -13,6 +14,20 @@ import { addMonths, dayKeyOf, monthKeyOf } from './dates';
 import { itemApplies, setCash } from './engine';
 import { round2 } from './format';
 import { mergePays } from './paie';
+
+/**
+ * Arrête des lignes : une charge déjà en cours s'arrête à la fin du mois key, une ligne payée ou utilisée garde son histoire,
+ * le reste est supprimé. Un relevé importé plus tard ne propose plus ces abonnements.
+ */
+function stopLines(state, names, key) {
+  const used = (it) => Object.keys(state.paid).some((k) => k.endsWith(`:${it.id}`)) || state.expenses.some((e) => e.itemId === it.id);
+  const items = state.items.flatMap((it) => {
+    if (!names.includes(it.id) && !names.includes(it.name)) return [it];
+    if (it.rec === 'mensuel' && (used(it) || itemApplies(it, key))) return [{ ...it, until: key }];
+    return used(it) ? [it] : [];
+  });
+  return { ...state, items, seenSubs: [...new Set([...(state.seenSubs || []), ...names])] };
+}
 
 /** Modifie les lignes du budget citées par le plan, ajoute celles qui manquent. Les dépenses saisies ne sont jamais touchées. */
 export function applyPlan(state, plan, now = new Date()) {
@@ -30,6 +45,7 @@ export function applyPlan(state, plan, now = new Date()) {
   }
   // autoDaily non nul : le prochain relevé ne recalculera pas les dépenses perso fixées par le plan.
   let next = { ...state, items, paid, planAt: plan.at, autoDaily: state.autoDaily ?? 0 };
+  if (plan.stop) next = stopLines(next, plan.stop, plan.at.slice(0, 7));
   if (plan.weekly) next.weekly = { from: plan.at, ...plan.weekly };
   if (plan.peak && next.settings.mission?.peak) {
     const mission = { ...next.settings.mission, peak: { ...next.settings.mission.peak, ...plan.peak } };

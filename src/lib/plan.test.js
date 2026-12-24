@@ -70,6 +70,25 @@ describe('plan corrigé, collé après le premier', () => {
   });
 });
 
+describe('lignes arrêtées par un plan', () => {
+  const csv = 'Date;Libellé;Montant\n2026-12-20;CARTE NETFLIX.COM;-9,00\n';
+  const stop = { at: '2026-12-21', stop: ['ugc', 'klarna', 'cooltra', 'Netflix'] };
+
+  it('décembre garde l\'abonnement en cours, les mois suivants non, et le relevé ne le rajoute pas', () => {
+    const s = defaultState();
+    s.paid['2026-12:cooltra'] = { at: 'x', amount: 17 };
+    const r = importPack(s, { csv, plan: stop }, day(21)).state;
+    const has = (st, key, id) => planMonth(st, key).lines.some((l) => l.id === id || l.name === id);
+    expect([has(r, '2026-12', 'ugc'), has(r, '2027-01', 'ugc')]).toEqual([true, false]);
+    expect(has(r, '2026-12', 'klarna')).toBe(false);
+    expect(has(r, '2026-12', 'cooltra')).toBe(true); // déjà payé : reste dans l'historique
+    expect(r.items.some((i) => i.name === 'Netflix')).toBe(false);
+    const again = importPack(r, { csv: `${csv}2026-12-22;CARTE NETFLIX.COM;-9,00\n` }, day(22)).state;
+    expect(again.items.some((i) => i.name === 'Netflix')).toBe(false);
+    expect(applyPlan(r, stop, day(21))).toEqual(r);
+  });
+});
+
 describe('budget par semaine', () => {
   it('compte du lundi au dimanche, à partir du jour du plan, sans les cadeaux ni les charges', () => {
     const s = applyPlan(defaultState(), { ...plan, at: '2026-12-23' }, day(23));

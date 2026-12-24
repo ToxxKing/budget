@@ -5,6 +5,7 @@
  *   at: 'AAAA-MM-JJ',                 jour où les montants ont été donnés
  *   cash: { bank, aside },            argent réel ce jour-là
  *   lines: [{ id, set, overrides, unpaid, keepIfPaid }],
+ *   rev: 'AAAA-MM-JJTHH:MM',          version du plan : un plan plus ancien ne remplace pas un plus récent
  *   only: true,                       lines est tout le budget : le reste s'arrête et ne compte plus
  *   stop: ['ugc', 'Netflix'],         lignes à arrêter après le mois de at, citées par id ou par nom
  *   peak: { count, payKey },          prime PEAK : comptée ou non, et avec quelle paie
@@ -61,6 +62,34 @@ function replaceLines(state, lines, key) {
   return { ...state, items: [...listed, ...rest], meta: { ...state.meta, lastItemId: null }, seenSubs: [...new Set([...(state.seenSubs || []), ...removed])] };
 }
 
+/** Format de texte que cette version de l'appli sait lire. Un texte plus récent demande de mettre l'appli à jour. */
+export const PACK_FORMAT = 2;
+
+/** Version d'un plan. Le premier plan complet n'en portait pas. */
+const revOf = (plan) => plan.rev ?? (plan.only ? `${plan.at}T06:58` : '');
+
+/** Pourquoi un texte ne peut pas être appliqué : 'update' (appli trop ancienne), 'old' (plan plus ancien que l'actuel), ou null. */
+export function packProblem(state, pack) {
+  if (pack.format > PACK_FORMAT) return 'update';
+  return pack.plan && state.planRev && revOf(pack.plan) < state.planRev ? 'old' : null;
+}
+
+// Lignes du premier plan complet : la version 4.15 l'acceptait, mais sans retirer les lignes qui n'en font pas partie.
+const FULL_PLAN = ['maman', 'coiffeur', 'canal', 'bouygues', 'pathe', 'assurance-scooter', 'essence', 'perso', 'nordine', 'scooter', 'scooter-frais', 'formation', 'scooter-2', 'site-1', 'site-2', 'virement-epargne'];
+
+/**
+ * Termine un plan complet collé dans la version 4.15 : { state, removed }, ou null s'il n'y a rien à faire.
+ * « pathe » n'existe que dans ce plan. Si les lignes du plan sont déjà les premières, il a été appliqué en entier.
+ */
+export function finishPlan(state) {
+  if (!state.planAt || state.planRev || !['pathe', 'scooter-frais'].every((id) => state.items.some((i) => i.id === id))) return null;
+  const lines = FULL_PLAN.map((id) => state.items.find((i) => i.id === id)).filter(Boolean).map(({ id, overrides, ...set }) => ({ id, set, overrides, keepIfPaid: true }));
+  const plan = { at: state.planAt, only: true, lines };
+  const planRev = revOf(plan);
+  if (lines.every((l, i) => state.items[i].id === l.id)) return { state: { ...state, planRev }, removed: [] };
+  return { state: { ...replaceLines(state, lines, plan.at.slice(0, 7)), planRev }, removed: removedBy(state, plan) };
+}
+
 /** Noms des lignes qu'un plan complet va retirer du budget, pour les montrer à l'utilisateur. */
 export function removedBy(state, plan) {
   if (!plan?.only) return [];
@@ -101,6 +130,7 @@ export function applyPlan(state, plan, now = new Date()) {
   }
   // autoDaily non nul : le prochain relevé ne recalculera pas les dépenses perso fixées par le plan.
   let next = { ...state, items, paid, planAt: plan.at, autoDaily: state.autoDaily ?? 0 };
+  if (revOf(plan)) next.planRev = revOf(plan);
   if (plan.only) {
     for (const l of plan.lines.filter((x) => x.unpaid)) next.paid = Object.fromEntries(Object.entries(next.paid).filter(([k]) => !k.endsWith(`:${l.id}`)));
     next = replaceLines(next, plan.lines, plan.at.slice(0, 7));

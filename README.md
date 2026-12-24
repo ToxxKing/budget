@@ -25,6 +25,11 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.17
+- Un plan complet collé avant la mise à jour est terminé tout seul à l'ouverture : les anciennes lignes sont retirées, avec un bouton pour annuler.
+- Un vieux plan ne peut plus remplacer un plan plus récent. L'appli affiche la date du plan appliqué.
+- L'appli cherche une mise à jour à chaque fois qu'on y revient.
+
 ## Nouveautés de la version 4.16
 - Un plan complet remplace toutes les lignes du budget, quelles que soient celles déjà présentes sur le téléphone. Les dépenses et les paiements restent, et les lignes retirées sont affichées.
 

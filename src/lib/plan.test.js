@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { defaultState } from './defaults';
 import { cashNow, expenseTarget, planMonth, salaryAt, spendDetail, spendable } from './engine';
 import { importPack } from './bankImport';
-import { applyPlan, removedBy, setWeekly, weekView } from './plan';
+import { applyPlan, finishPlan, packProblem, removedBy, setWeekly, weekView } from './plan';
 
 // Montants inventés.
 const day = (d) => new Date(2026, 11, d, 12);
@@ -147,5 +147,53 @@ describe('plan complet, sur un téléphone qui a d\'autres lignes', () => {
     expect(removedBy(s, full)).toEqual(['Téléphone', 'Sorties', 'Ma moto', 'Vieille dette']);
     expect(removedBy(r, full)).toEqual([]);
     expect(applyPlan(r, full, day(21))).toEqual(r);
+  });
+});
+
+describe('plan complet collé dans une version trop ancienne', () => {
+  const ids = ['maman', 'canal', 'pathe', 'scooter-frais'];
+  const lines = [
+    { id: 'maman', set: { name: 'Maman', amount: 20, cat: 'fixe', rec: 'mensuel' }, overrides: { '2027-02': 0 } },
+    { id: 'canal', set: { name: 'Canal', amount: 5, cat: 'fixe', rec: 'mensuel' } },
+    { id: 'pathe', set: { name: 'Pathé', amount: 6, cat: 'fixe', rec: 'mensuel', from: '2027-01' } },
+    { id: 'scooter-frais', set: { name: 'Frais', amount: 30, cat: 'projet', rec: 'ponctuel', month: '2027-01' } },
+  ];
+  const phone = () => {
+    const s = defaultState();
+    s.paid = {};
+    s.items = [
+      { id: 'maman', name: 'Maman', amount: 9, cat: 'fixe', rec: 'mensuel' },
+      { id: 'sorties', name: 'Sorties', amount: 150, cat: 'vie', rec: 'mensuel' },
+    ];
+    s.expenses = [exp('a', 12, '2026-12-20', 'sorties')];
+    return s;
+  };
+
+  it('est terminé à l\'ouverture, une seule fois, avec le même résultat que dans la bonne version', () => {
+    const half = applyPlan(phone(), { at: '2026-12-21', lines }, day(21)); // sans « only » : l'ancienne version l'ignorait
+    const { state: r, removed } = finishPlan(half);
+    expect(removed).toEqual(['Sorties']);
+    expect(r.items.slice(0, 4).map((i) => i.id)).toEqual(ids);
+    expect(r.expenses).toEqual(half.expenses);
+    const good = applyPlan(phone(), { at: '2026-12-21', only: true, lines }, day(21));
+    for (const k of ['2026-12', '2027-01', '2027-02']) expect(planMonth(r, k).expenses).toBe(planMonth(good, k).expenses);
+    expect(finishPlan(r)).toBe(null);
+    expect(finishPlan(phone())).toBe(null);
+  });
+
+  it('une ligne ajoutée après un plan bien appliqué n\'est pas retirée', () => {
+    const good = { ...applyPlan(phone(), { at: '2026-12-21', only: true, lines }, day(21)), planRev: undefined };
+    good.items = [...good.items, { id: 'z', name: 'Nouveau', amount: 3, cat: 'fixe', rec: 'mensuel' }];
+    const r = finishPlan(good);
+    expect(r.removed).toEqual([]);
+    expect(r.state.items).toEqual(good.items);
+  });
+
+  it('refuse un plan plus ancien et un texte trop récent pour l\'appli', () => {
+    const s = applyPlan(phone(), { at: '2026-12-21', rev: '2026-12-21T10:00', only: true, lines }, day(21));
+    expect(packProblem(s, { plan: { at: '2026-12-21', lines } })).toBe('old');
+    expect(packProblem(s, { plan: { at: '2026-12-21', rev: '2026-12-21T11:00', lines } })).toBe(null);
+    expect(packProblem(s, { csv: 'x' })).toBe(null);
+    expect(packProblem(s, { format: 99, plan: { at: '2026-12-21', lines } })).toBe('update');
   });
 });

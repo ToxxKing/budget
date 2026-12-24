@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { defaultState, migrate } from './defaults';
 import { reopenCurrentMonth } from './engine';
+import { finishPlan } from './plan';
 import { loadState, saveState, requestPersistence } from './storage';
 import { backupFilename, shareOrDownload, toJSON } from './backup';
 import { uid } from './format';
@@ -23,7 +24,11 @@ export function StoreProvider({ children }) {
       const raw = await loadState();
       let s;
       try { s = raw ? migrate(raw) : defaultState(); } catch (e) { s = defaultState(); }
-      setState(reopenCurrentMonth(s));
+      s = reopenCurrentMonth(s);
+      const done = finishPlan(s);
+      setState(done ? done.state : s);
+      // « Annuler » garde planRev : les lignes retirées reviennent, sans être retirées à nouveau au prochain lancement.
+      if (done?.removed.length) setSheet({ type: 'paste', data: { before: { ...s, planRev: done.state.planRev }, count: 0, subs: [], notes: [], removed: done.removed } });
       requestPersistence();
     })();
   }, []);

@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { defaultState } from './defaults';
-import { cashNow, planMonth, salaryAt, spendDetail, spendable } from './engine';
+import { cashNow, expenseTarget, planMonth, salaryAt, spendDetail, spendable } from './engine';
 import { importPack } from './bankImport';
-import { applyPlan, setWeekly, weekView } from './plan';
+import { applyPlan, removedBy, setWeekly, weekView } from './plan';
 
 // Montants inventés.
 const day = (d) => new Date(2026, 11, d, 12);
@@ -104,5 +104,48 @@ describe('budget par semaine', () => {
     expect(weekView(s, day(22)).amount).toBe(60);
     expect(planMonth(s, '2027-01').byCat.vie).toBe(260);
     expect(planMonth(s, '2026-12').byCat.vie).toBe(40);
+  });
+});
+
+describe('plan complet, sur un téléphone qui a d\'autres lignes', () => {
+  const full = {
+    at: '2026-12-21', only: true, cash: { bank: 500, aside: 0 },
+    lines: [
+      { id: 'maman', set: { name: 'Maman', amount: 20, cat: 'fixe', rec: 'mensuel' } },
+      { id: 'perso', set: { name: 'Perso', amount: 100, cat: 'vie', rec: 'mensuel', from: '2026-12' }, overrides: { '2026-12': 40 } },
+      { id: 'moto', set: { name: 'Moto', amount: 300, cat: 'projet', rec: 'ponctuel', month: '2027-01' }, keepIfPaid: true },
+    ],
+  };
+  const phone = () => {
+    const s = defaultState();
+    s.paid = { '2026-12:tel': { at: 'x', amount: 9 } };
+    s.items = [
+      { id: 'maman', name: 'Maman', amount: 77, cat: 'fixe', rec: 'mensuel' },
+      { id: 'tel', name: 'Téléphone', amount: 9, cat: 'fixe', rec: 'mensuel' },
+      { id: 'sorties', name: 'Sorties', amount: 150, cat: 'vie', rec: 'mensuel' },
+      { id: 'abc', name: 'Ma moto', amount: 900, cat: 'projet', rec: 'ponctuel', month: '2027-01' },
+      { id: 'def', name: 'Vieille dette', amount: 60, cat: 'dette', rec: 'ponctuel', month: '2026-12' },
+    ];
+    s.expenses = [exp('a', 12, '2026-12-20', 'sorties')];
+    s.meta.lastItemId = 'sorties';
+    return s;
+  };
+
+  it('ne compte plus que les lignes du plan, garde dépenses et paiements', () => {
+    const s = phone();
+    const r = applyPlan(s, full, day(21));
+    expect(r.expenses).toEqual(s.expenses);
+    expect(r.paid).toEqual(s.paid);
+    expect(cashNow(r, day(21))).toBe(500);
+    expect(planMonth(r, '2027-01').lines.map((l) => l.id).sort()).toEqual(['maman', 'moto']);
+    expect(planMonth(r, '2027-01').byCat).toMatchObject({ fixe: 20, vie: 100, projet: 300 });
+    const d = spendDetail(r, day(21));
+    // Le mois le plus serré est décembre : il n'y reste que les 40 de dépenses perso.
+    expect([d.until, d.bills, d.projects]).toEqual(['2026-12', 40, 0]);
+    expect(d.have + d.income - d.bills - d.projects).toBeCloseTo(d.amount);
+    expect(expenseTarget(r, '2026-12-21')).toBe('perso');
+    expect(removedBy(s, full)).toEqual(['Téléphone', 'Sorties', 'Ma moto', 'Vieille dette']);
+    expect(removedBy(r, full)).toEqual([]);
+    expect(applyPlan(r, full, day(21))).toEqual(r);
   });
 });

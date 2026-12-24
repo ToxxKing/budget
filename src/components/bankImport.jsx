@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ClipboardPaste, Landmark, Upload, AlertTriangle, Sparkles, Check } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { CATS } from '../lib/defaults';
+import { removedBy } from '../lib/plan';
 import { eur, parseAmount, toInput } from '../lib/format';
 import { formatDay, monthLabel } from '../lib/dates';
 import { asideGuess, cashNow, isEnvelope } from '../lib/engine';
@@ -202,13 +203,14 @@ export function BankImportSheet() {
  * ou si le texte n'est pas le bon, la feuille s'ouvre avec une zone où le coller à la main.
  */
 export function usePasteImport() {
-  const { state, updateUndoable, openSheet } = useApp();
+  const { state, update, openSheet } = useApp();
   const run = async (text) => {
     const pack = await readPack(text);
     const res = pack && importPack(state, pack);
     if (!res) { openSheet('paste', { error: !!String(text ?? '').trim() }); return; }
-    updateUndoable(() => res.state, pack.plan ? 'Plan appliqué' : 'Relevé importé', 'good');
-    openSheet('paste', { before: state, count: res.prepared?.rows.filter((r) => r.target !== 'ignore').length ?? 0, subs: (res.prepared?.subs ?? []).filter((x) => !pack.plan?.stop?.includes(x.name)), notes: pack.notes });
+    // Pas de message « Annuler » : il couvrirait le bouton « Voir mon budget », et la feuille propose déjà l'annulation.
+    update(() => res.state);
+    openSheet('paste', { before: state, count: res.prepared?.rows.filter((r) => r.target !== 'ignore').length ?? 0, subs: (res.prepared?.subs ?? []).filter((x) => !pack.plan?.stop?.includes(x.name)), notes: pack.notes, removed: removedBy(state, pack.plan) });
   };
   const paste = async () => {
     let text = '';
@@ -224,7 +226,7 @@ export function PasteSheet() {
   const [text, setText] = useState('');
   const open = sheet?.type === 'paste';
   if (!open) return null;
-  const { before, count, subs, notes, error } = sheet.data;
+  const { before, count, subs, notes, removed, error } = sheet.data;
   const close = () => { setText(''); closeSheet(); };
 
   if (before) {
@@ -233,6 +235,7 @@ export function PasteSheet() {
       state.cash && ['Sur ton compte', eur(cashNow(state) - state.cash.aside)],
       state.cash && ['De côté pour tes projets', eur(state.cash.aside)],
       ...(notes || []),
+      removed?.length > 0 && ['Lignes retirées', removed.join(', ')],
       !notes && state.autoDaily != null && ['Dépenses perso par mois', eur(state.autoDaily)],
       subs.length > 0 && ['Abonnements ajoutés', subs.map((x) => x.name).join(', ')],
     ].filter(Boolean);

@@ -25,6 +25,9 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.19
+- Sur l'accueil, le soleil se lève à mesure que la paie approche (avant, il se couchait).
+
 ## Nouveautés de la version 4.18
 - Nouveau logo : un soleil avec un euro. Pour l'avoir sur un iPhone où l'appli est déjà installée : sauvegarder dans Fichiers, ajouter l'appli à l'écran d'accueil une deuxième fois depuis Safari, y restaurer la sauvegarde, puis supprimer l'ancienne icône.
 

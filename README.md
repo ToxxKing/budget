@@ -25,6 +25,9 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.14
+- Un plan collé peut aussi compter la prime PEAK. Un plan corrigé, collé par-dessus le premier, garde le solde et les dépenses notées depuis.
+
 ## Nouveautés de la version 4.13
 - Un plan de budget préparé hors de l'appli se colle d'un geste : argent réel, lignes modifiées, reports et budget par semaine. Les dépenses saisies ne changent pas.
 - Budget par semaine : l'accueil dit ce qu'il reste à dépenser jusqu'à dimanche. Il se change en touchant « Sur ton compte ».

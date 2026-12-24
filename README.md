@@ -25,6 +25,9 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.18
+- Nouveau logo : un soleil avec un euro. Pour l'avoir sur un iPhone où l'appli est déjà installée : sauvegarder dans Fichiers, ajouter l'appli à l'écran d'accueil une deuxième fois depuis Safari, y restaurer la sauvegarde, puis supprimer l'ancienne icône.
+
 ## Nouveautés de la version 4.17
 - Un plan complet collé avant la mise à jour est terminé tout seul à l'ouverture : les anciennes lignes sont retirées, avec un bouton pour annuler.
 - Un vieux plan ne peut plus remplacer un plan plus récent. L'appli affiche la date du plan appliqué.

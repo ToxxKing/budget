@@ -211,3 +211,36 @@ describe('mois en cours clôturé trop tôt', () => {
     expect(cashNow(after, new Date(2026, 11, 27))).toBe(1080);
   });
 });
+
+describe('dépenses lues sur une capture de la banque', () => {
+  // Montants et noms inventés.
+  const dec25 = new Date(2026, 11, 25, 12);
+  const shot = {
+    expenses: [
+      { id: 'cap-1', date: '2026-12-24', amount: 11.5, note: 'Boulangerie' },
+      { id: 'cap-2', date: '2026-12-24', amount: 7, note: 'Librairie' },
+    ],
+    balance: { bank: 90, at: '2026-12-25' },
+  };
+  const start = () => setCash(defaultState(), { bank: 120, aside: 40, at: '2026-12-24' }, dec25);
+
+  it('ajoute ce qui manque et met le solde à jour, sans compter deux fois', () => {
+    const s = start();
+    s.expenses = [...s.expenses, { id: 'main', itemId: null, amount: 7, note: '', date: '2026-12-24' }];
+    const r = importPack(s, shot, dec25);
+    expect(r.added).toBe(1);
+    expect(r.state.expenses.length).toBe(s.expenses.length + 1);
+    expect(cashNow(r.state, dec25)).toBe(130);
+    // Collé une deuxième fois après une nouvelle dépense : rien n'est ajouté, l'argent réel ne revient pas en arrière.
+    const later = { ...r.state, expenses: [...r.state.expenses, { id: 'n', itemId: null, amount: 5, note: '', date: '2026-12-25' }] };
+    const again = importPack(later, shot, dec25);
+    expect(again.added).toBe(0);
+    expect(cashNow(again.state, dec25)).toBe(125);
+  });
+
+  it('le relevé suivant reconnaît ces dépenses', () => {
+    const r = importPack(start(), shot, dec25).state;
+    const csv = 'Date;Libellé;Montant\n2026-12-26;CARTE 24/12/26 BOULANGERIE;-11,50\n2026-12-26;CARTE 24/12/26 LIBRAIRIE;-7,00\n2026-12-26;CARTE 26/12/26 FLEURS;-3,00\n';
+    expect(importPack(r, { csv }, new Date(2026, 11, 27, 12)).state.expenses.length).toBe(r.expenses.length + 1);
+  });
+});

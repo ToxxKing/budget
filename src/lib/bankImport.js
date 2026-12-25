@@ -548,7 +548,7 @@ export function prepareImport(state, text) {
 
 /* ---------- Relevé préparé, à coller ---------- */
 /**
- * Lit un texte préparé hors de l'appli : « BUDGET1.<gzip en base64url>.FIN », qui contient { csv, aside, plan }.
+ * Lit un texte préparé hors de l'appli : « BUDGET1.<gzip en base64url>.FIN », qui contient { csv, aside, plan, expenses, balance }.
  * Le texte autour, les espaces et les retours à la ligne ajoutés par une copie sont ignorés. null si ce n'en est pas un.
  */
 export async function readPack(text) {
@@ -558,10 +558,36 @@ export async function readPack(text) {
     const bin = atob(m[1].replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/'));
     const stream = new Blob([Uint8Array.from(bin, (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
     const pack = JSON.parse(await new Response(stream).text());
-    return typeof pack?.csv === 'string' || pack?.plan ? pack : null;
+    return typeof pack?.csv === 'string' || pack?.plan || Array.isArray(pack?.expenses) ? pack : null;
   } catch (e) {
     return null;
   }
+}
+
+/**
+ * Ajoute des dépenses lues sur une capture de la banque, puis recale le compte sur le solde de cette capture.
+ * expenses = [{ id, date, amount, note }], balance = { bank, at }. Une dépense déjà collée ou déjà notée (même montant,
+ * à 3 jours près) n'est pas ajoutée. Elles comptent comme saisies à la main : le relevé suivant les reconnaîtra.
+ */
+export function addShot(state, { expenses = [], balance = null }, now = new Date()) {
+  const seen = new Set(state.imported || []);
+  const fresh = expenses.filter((e) => !seen.has(e.id));
+  const again = expenses.length > 0 && !fresh.length;
+  const free = state.expenses.filter((e) => !seen.has(e.id));
+  const added = fresh.filter((e) => {
+    const i = free.findIndex((x) => Math.abs(x.amount - e.amount) < 0.005 && dayGap(x.date, e.date) <= 3);
+    if (i >= 0) free.splice(i, 1);
+    return i < 0 && !state.months?.[e.date.slice(0, 7)];
+  });
+  const next = {
+    ...state,
+    expenses: [...state.expenses, ...added.map((e) => ({ ...e, itemId: expenseTarget(state, e.date) }))],
+    imported: [...(state.imported || []), ...fresh.map((e) => e.id)],
+  };
+  // Capture déjà collée, ou plus ancienne que le dernier solde : l'argent réel a pu bouger depuis, on n'y touche pas.
+  if (!balance || again || balance.at < (state.cash?.at || '')) return { state: next, count: added.length };
+  const since = state.expenses.filter((e) => e.date > balance.at).reduce((a, e) => a + e.amount, 0);
+  return { state: setCash(next, { bank: Math.round((balance.bank - since) * 100) / 100, aside: asideGuess(state), at: balance.at }, now), count: added.length };
 }
 
 /**
@@ -570,8 +596,10 @@ export async function readPack(text) {
  */
 export function importPack(state, pack, now = new Date()) {
   const prepared = pack.csv ? prepareImport(state, pack.csv) : null;
-  if (!prepared && !pack.plan) return null;
+  if (!prepared && !pack.plan && !pack.expenses) return null;
   const aside = Number.isFinite(pack.aside) ? pack.aside : asideGuess(state);
   const res = prepared ? importStatement(state, { ...prepared, aside }, now) : { state, daily: null };
-  return { ...res, state: pack.plan ? applyPlan(res.state, pack.plan, now) : res.state, prepared };
+  const planned = pack.plan ? applyPlan(res.state, pack.plan, now) : res.state;
+  const shot = pack.expenses ? addShot(planned, pack, now) : { state: planned, count: 0 };
+  return { ...res, state: shot.state, added: shot.count, prepared };
 }

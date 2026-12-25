@@ -212,7 +212,7 @@ export function usePasteImport() {
     if (!res) { openSheet('paste', { error: !!String(text ?? '').trim() }); return; }
     // Pas de message « Annuler » : il couvrirait le bouton « Voir mon budget », et la feuille propose déjà l'annulation.
     update(() => res.state);
-    openSheet('paste', { before: state, count: res.prepared?.rows.filter((r) => r.target !== 'ignore').length ?? 0, subs: (res.prepared?.subs ?? []).filter((x) => !pack.plan?.stop?.includes(x.name)), notes: pack.notes, removed: removedBy(state, pack.plan) });
+    openSheet('paste', { before: state, count: (res.prepared?.rows.filter((r) => r.target !== 'ignore').length ?? 0) + res.added, subs: (res.prepared?.subs ?? []).filter((x) => !pack.plan?.stop?.includes(x.name)), notes: pack.notes, removed: removedBy(state, pack.plan) });
   };
   const paste = async () => {
     let text = '';

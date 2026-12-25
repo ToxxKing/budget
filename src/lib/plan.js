@@ -63,7 +63,7 @@ function replaceLines(state, lines, key) {
 }
 
 /** Format de texte que cette version de l'appli sait lire. Un texte plus récent demande de mettre l'appli à jour. */
-export const PACK_FORMAT = 2;
+export const PACK_FORMAT = 3;
 
 /** Version d'un plan. Le premier plan complet n'en portait pas. */
 const revOf = (plan) => plan.rev ?? (plan.only ? `${plan.at}T06:58` : '');

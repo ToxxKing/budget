@@ -32,6 +32,27 @@ describe('paie d\'intérim', () => {
     expect(p.brut).toBe(161.75);
   });
 
+  it('dimanche : +100 % si le samedi du même week-end est travaillé, sinon +50 %', () => {
+    const full = monthPay(mission, '2026-12');
+    expect(full.sundaysAlone).toBe(0);
+    const noSat = monthPay({ ...mission, off: ['2026-12-05'] }, '2026-12'); // samedi 5 retiré, dimanche 6 gardé
+    expect([noSat.sundays, noSat.sundaysAlone]).toEqual([4, 1]);
+    expect(full.brut - noSat.brut).toBeCloseTo(165.19 + 118.13 / 2, 1);
+    // Samedi et dimanche retirés : pas de majoration du tout. Vendredi retiré : rien ne change pour le dimanche.
+    expect(monthPay({ ...mission, off: ['2026-12-05', '2026-12-06'] }, '2026-12').sundaysAlone).toBe(0);
+    expect(monthPay({ ...mission, off: ['2026-12-04'] }, '2026-12').sundaysAlone).toBe(0);
+    // Un samedi ajouté à la main compte comme travaillé.
+    const sun = { ...mission, days: [0] };
+    expect(monthPay(sun, '2026-12').sundaysAlone).toBe(4);
+    expect(monthPay({ ...sun, extra: ['2026-12-05'] }, '2026-12').sundaysAlone).toBe(3);
+  });
+
+  it('dimanche 1er du mois : le samedi est dans le mois d\'avant', () => {
+    const m = { start: '2026-10-30', end: '2026-11-10', days: [6, 0], off: [], extra: [] };
+    expect(monthPay(m, '2026-11').sundaysAlone).toBe(0);
+    expect(monthPay({ ...m, off: ['2026-10-31'] }, '2026-11').sundaysAlone).toBe(1);
+  });
+
   it('retirer une nuit ou en ajouter une hors des jours habituels', () => {
     expect(monthPay({ ...mission, off: ['2026-12-25'] }, '2026-12').nights).toBe(15);
     const d = monthDays({ ...mission, extra: ['2026-12-17'] }, '2026-12').find((x) => x.date === '2026-12-17');

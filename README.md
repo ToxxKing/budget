@@ -25,6 +25,9 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.21
+- Ma paie : un dimanche est majoré à 100 % seulement si le samedi du même week-end est travaillé, sinon à 50 %.
+
 ## Nouveautés de la version 4.20
 - Un texte collé peut ajouter des dépenses lues sur une capture de la banque et remettre le solde à jour. Celles déjà notées ne sont pas ajoutées deux fois, et le relevé suivant les reconnaît.
 

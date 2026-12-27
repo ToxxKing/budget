@@ -3,7 +3,8 @@
  * Règles tirées du bulletin de novembre 2026 (14 nuits, 3 dimanches, 2 667,14 € brut, 2 096,60 € net) :
  *  - par nuit : 8,75 h × 13,50 € + 20 min de pause payée + majoration de nuit 27 % (≈ 7,94 h)
  *    + repos compensateur nuit + heures sup. moyennes = 157,15 € ; prime d'assiduité ≈ 8,04 €.
- *  - nuit de dimanche : +100 % sur 8,75 h = 118,13 € en plus.
+ *  - nuit de dimanche : +100 % sur 8,75 h = 118,13 € en plus si le samedi du même week-end est travaillé,
+ *    sinon +50 % (59,07 €). Samedi : pas de majoration.
  *  - net ≈ 78,6 % du brut.
  *  - fin de mission : IFM = 10 % du brut total de la mission, congés payés = 10 % de (brut + IFM),
  *    versés avec la dernière paie.
@@ -16,7 +17,7 @@ import { addMonths, daysInMonth } from './dates';
 import { round2 } from './format';
 
 export const PAY_RULES = {
-  perNight: 157.15, assiduite: 8.04, sundayExtra: 118.13, netRatio: 0.786, ifm: 0.1, iccp: 0.1, pas: 0,
+  perNight: 157.15, assiduite: 8.04, sundayExtra: 118.13, sundayAloneRate: 0.5, netRatio: 0.786, ifm: 0.1, iccp: 0.1, pas: 0,
   holidays: ['2026-12-25', '2027-01-01'], holidayNight: 161.75,
 };
 
@@ -43,21 +44,29 @@ export function missionMonths(mission) {
  */
 export const isPlannedNight = (mission, date, weekday) => date >= mission.start && date < mission.end && (mission.days || []).includes(weekday);
 
-/** Jours du mois avec leur état : prévu, travaillé (prévu non retiré, ou ajouté), dimanche. */
+/** Une nuit est travaillée si elle est prévue et pas retirée, ou ajoutée à la main, jusqu'à la fin de la « souplesse » du contrat. */
+const isWorkedNight = (mission, date, weekday) => date >= mission.start && date <= (mission.flexEnd || mission.end)
+  && ((isPlannedNight(mission, date, weekday) && !(mission.off || []).includes(date)) || (mission.extra || []).includes(date));
+
+/** Le samedi juste avant ce dimanche est-il travaillé ? Il peut être dans le mois d'avant. */
+const saturdayWorked = (mission, y, m, d) => {
+  const sat = new Date(y, m - 1, d - 1);
+  return isWorkedNight(mission, dayKey(sat.getFullYear(), sat.getMonth() + 1, sat.getDate()), 6);
+};
+
+/** Jours du mois avec leur état : prévu, travaillé, dimanche, dimanche sans le samedi (majoré à 50 % au lieu de 100 %). */
 export function monthDays(mission, key, rules = rulesOf(mission)) {
   const [y, m] = key.split('-').map(Number);
-  const off = new Set(mission.off || []);
-  const extra = new Set(mission.extra || []);
   return Array.from({ length: daysInMonth(key) }, (_, i) => {
     const d = i + 1;
     const date = dayKey(y, m, d);
     const weekday = new Date(y, m - 1, d).getDay();
-    // Jusqu'à la fin de la « souplesse » du contrat, on peut ajouter des nuits au-delà du terme prévu.
     const inMission = date >= mission.start && date <= (mission.flexEnd || mission.end);
     const planned = isPlannedNight(mission, date, weekday);
-    const worked = inMission && ((planned && !off.has(date)) || extra.has(date));
+    const worked = isWorkedNight(mission, date, weekday);
     const holiday = (rules.holidays || []).includes(date);
-    return { date, day: d, weekday, inMission, planned, worked, sunday: weekday === 0 && !holiday, holiday };
+    const sunday = weekday === 0 && !holiday;
+    return { date, day: d, weekday, inMission, planned, worked, sunday, sundayAlone: sunday && !saturdayWorked(mission, y, m, d), holiday };
   });
 }
 
@@ -67,10 +76,11 @@ export function monthPay(mission, key, rules = rulesOf(mission)) {
   const days = monthDays(mission, key, rules).filter((d) => d.worked);
   const nights = days.length;
   const sundays = days.filter((d) => d.sunday).length;
+  const sundaysAlone = days.filter((d) => d.sundayAlone).length;
   const holidays = days.filter((d) => d.holiday).length;
-  if (real) return { key, nights: real.nights ?? nights, sundays: real.sundays ?? sundays, holidays, brut: real.brut, net: real.net, real: true };
-  const brut = round2((nights - holidays) * (rules.perNight + rules.assiduite) + holidays * rules.holidayNight + sundays * rules.sundayExtra);
-  return { key, nights, sundays, holidays, brut, net: netOf(brut, rules), real: false };
+  if (real) return { key, nights: real.nights ?? nights, sundays: real.sundays ?? sundays, sundaysAlone: 0, holidays, brut: real.brut, net: real.net, real: true };
+  const brut = round2((nights - holidays) * (rules.perNight + rules.assiduite) + holidays * rules.holidayNight + (sundays - sundaysAlone + sundaysAlone * rules.sundayAloneRate) * rules.sundayExtra);
+  return { key, nights, sundays, sundaysAlone, holidays, brut, net: netOf(brut, rules), real: false };
 }
 
 /** Prime PEAK : { brut, payKey (mois de versement), count (comptée dans le budget) }. */

@@ -19,7 +19,7 @@ function MonthGrid({ mission, monthKey, onToggle }) {
       {Array.from({ length: lead }, (_, i) => <div key={`l${i}`} />)}
       {days.map((d) => (
         <button key={d.date} disabled={!d.inMission} onClick={() => onToggle(d)} aria-pressed={d.worked}
-          aria-label={`${d.day} ${monthName(monthKey).toLowerCase()}${d.holiday ? ', férié' : d.sunday ? ', dimanche' : ''} : ${d.worked ? 'travaillée' : 'pas travaillée'}`}
+          aria-label={`${d.day} ${monthName(monthKey).toLowerCase()}${d.holiday ? ', férié' : d.sundayAlone ? ', dimanche à +50 %' : d.sunday ? ', dimanche à +100 %' : ''} : ${d.worked ? 'travaillée' : 'pas travaillée'}`}
           className={`num h-10 rounded-xl text-[14px] font-bold grid place-items-center transition-colors ${
             !d.inMission ? 'text-faint/40' : d.worked ? (d.holiday ? 'bg-coral text-white' : d.sunday ? 'bg-amber text-amber-ink' : 'bg-mint text-mint-ink') : d.planned ? 'border-2 border-dashed border-line2 text-muted' : 'bg-card2/60 text-muted'}`}>
           {d.day}
@@ -104,14 +104,14 @@ export default function Paie() {
         <button onClick={() => go('home')} aria-label="Retour" className="h-[42px] w-[42px] rounded-full bg-card grid place-items-center"><ChevronLeft size={22} strokeWidth={2.6} /></button>
         <h1 className="text-[30px] leading-[1.05] font-extrabold tracking-tight">Ma paie</h1>
       </header>
-      <p className="px-1 text-[14px] text-muted">J'ai prérempli tes nuits (vendredi au lundi, 20h50–6h15) jusqu'à la nuit du 1er au 2 janvier, 25 décembre compris. Touche une nuit seulement si ça change : tes paies prévues se mettent à jour toutes seules. Ton contrat peut être prolongé jusqu'au 12 janvier : ajoute ces nuits si on te le propose. <span className="text-mint font-bold">Vert</span> : nuit normale, <span className="text-amber font-bold">orange</span> : dimanche (+100 %), <span className="text-bad font-bold">rouge</span> : férié (3h10 au taux de base, puis majoré), pointillés : nuit prévue non travaillée.</p>
+      <p className="px-1 text-[14px] text-muted">J'ai prérempli tes nuits (vendredi au lundi, 20h50–6h15) jusqu'à la nuit du 1er au 2 janvier, 25 décembre compris. Touche une nuit seulement si ça change : tes paies prévues se mettent à jour toutes seules. Ton contrat peut être prolongé jusqu'au 12 janvier : ajoute ces nuits si on te le propose. <span className="text-mint font-bold">Vert</span> : nuit normale, <span className="text-amber font-bold">orange</span> : dimanche (+100 % si le samedi est travaillé, sinon +50 %), <span className="text-bad font-bold">rouge</span> : férié (3h10 au taux de base, puis majoré), pointillés : nuit prévue non travaillée.</p>
 
       {pays.map((p) => (
         <section key={p.key} className="rounded-[24px] bg-card p-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-[18px] font-extrabold">{monthLabel(p.key)}</div>
-              <div className="text-[13px] font-semibold text-muted">{p.nights} nuit{p.nights > 1 ? 's' : ''}{p.sundays ? `, dont ${p.sundays} dimanche${p.sundays > 1 ? 's' : ''}` : ''}{p.holidays && !p.real ? `${p.sundays ? ' et' : ', dont'} ${p.holidays} férié${p.holidays > 1 ? 's' : ''}` : ''}{p.real ? ' · bulletin reçu' : ''}</div>
+              <div className="text-[13px] font-semibold text-muted">{p.nights} nuit{p.nights > 1 ? 's' : ''}{p.sundays ? `, dont ${p.sundays} dimanche${p.sundays > 1 ? 's' : ''}${p.sundaysAlone ? ` (${p.sundaysAlone} à +50 %)` : ''}` : ''}{p.holidays && !p.real ? `${p.sundays ? ' et' : ', dont'} ${p.holidays} férié${p.holidays > 1 ? 's' : ''}` : ''}{p.real ? ' · bulletin reçu' : ''}</div>
             </div>
             <div className="text-right">
               <div className="num text-[24px] font-extrabold leading-tight">{p.real && !p.last ? '' : '~'}{eur(p.net, 0)}</div>

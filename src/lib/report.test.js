@@ -31,6 +31,8 @@ describe('passage au mois suivant', () => {
 
   it('un mois déjà fini reste compté deux mois plus tard', () => {
     const s = defaultState();
+    // Une paie de février trop petite pour ses charges : c'est fin février qu'il reste le moins, vu de décembre comme de février.
+    s.settings.salaryChanges = [{ from: '2027-01', amount: 2446 }, { from: '2027-02', amount: 1108 }, { from: '2027-03', amount: 0 }];
     // Les 150 € de dépenses perso de janvier n'ont pas été dépensés : ils sont toujours là.
     expect(spendable(s, new Date(2027, 1, 1, 12)).amount).toBeCloseTo(spendable(s, dec31).amount + 150);
   });

@@ -9,6 +9,16 @@ import { salaryAt } from '../lib/engine';
 
 const WD = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
+/** « la nuit du 14 au 15 février » : la mission finit le matin de mission.end. */
+const lastNight = (mission) => {
+  const [y, m, d] = mission.end.split('-').map(Number);
+  const from = new Date(y, m - 1, d - 1);
+  const month = (x) => x.toLocaleDateString('fr-FR', { month: 'long' });
+  const day = (x) => (x.getDate() === 1 ? '1er' : x.getDate());
+  const to = new Date(y, m - 1, d);
+  return `la nuit du ${day(from)}${from.getMonth() === to.getMonth() ? '' : ` ${month(from)}`} au ${day(to)} ${month(to)}`;
+};
+
 /** Calendrier d'un mois : on touche une nuit pour dire si on l'a travaillée (ou la travaillera). */
 function MonthGrid({ mission, monthKey, onToggle }) {
   const days = monthDays(mission, monthKey);
@@ -104,7 +114,7 @@ export default function Paie() {
         <button onClick={() => go('home')} aria-label="Retour" className="h-[42px] w-[42px] rounded-full bg-card grid place-items-center"><ChevronLeft size={22} strokeWidth={2.6} /></button>
         <h1 className="text-[30px] leading-[1.05] font-extrabold tracking-tight">Ma paie</h1>
       </header>
-      <p className="px-1 text-[14px] text-muted">J'ai prérempli tes nuits (vendredi au lundi, 20h50–6h15) jusqu'à la nuit du 1er au 2 janvier, 25 décembre compris. Touche une nuit seulement si ça change : tes paies prévues se mettent à jour toutes seules. Ton contrat peut être prolongé jusqu'au 12 janvier : ajoute ces nuits si on te le propose. <span className="text-mint font-bold">Vert</span> : nuit normale, <span className="text-amber font-bold">orange</span> : dimanche (+100 % si le samedi est travaillé, sinon +50 %), <span className="text-bad font-bold">rouge</span> : férié (3h10 au taux de base, puis majoré), pointillés : nuit prévue non travaillée.</p>
+      <p className="px-1 text-[14px] text-muted">J'ai prérempli tes nuits (vendredi au lundi, 20h50–6h15) jusqu'à {lastNight(mission)}, fériés compris. Touche une nuit seulement si ça change : tes paies prévues se mettent à jour toutes seules. Le solde de tout compte (fin de mission et congés payés) arrive avec la dernière paie, en {monthName(pays.at(-1).payKey).toLowerCase()}. <span className="text-mint font-bold">Vert</span> : nuit normale, <span className="text-amber font-bold">orange</span> : dimanche (+100 % si le samedi est travaillé, sinon +50 %), <span className="text-bad font-bold">rouge</span> : férié (3h10 au taux de base, puis majoré), pointillés : nuit prévue non travaillée.</p>
 
       {pays.map((p) => (
         <section key={p.key} className="rounded-[24px] bg-card p-4">

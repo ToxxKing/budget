@@ -44,6 +44,21 @@ export function missionMonths(mission) {
  */
 export const isPlannedNight = (mission, date, weekday) => date >= mission.start && date < mission.end && (mission.days || []).includes(weekday);
 
+/**
+ * Prolonge la mission : lastNight est la date de sa dernière nuit, qui finit le lendemain matin.
+ * Les nuits retirées à partir de resumeFrom, parce que l'ancienne mission était finie, redeviennent prévues. Une nuit ajoutée à la main
+ * qui est maintenant prévue n'est plus « en plus », sinon on ne pourrait plus la retirer. Le reste ne change pas.
+ */
+export function extendMission(mission, lastNight, resumeFrom = mission.end) {
+  const [y, m, d] = lastNight.split('-').map(Number);
+  const next = new Date(y, m - 1, d + 1);
+  const end = dayKey(next.getFullYear(), next.getMonth() + 1, next.getDate());
+  if (!(mission.end < end)) return mission;
+  const longer = { ...mission, end, flexEnd: lastNight, off: (mission.off || []).filter((x) => x < resumeFrom) };
+  const weekdayOf = (x) => { const [a, b, c] = x.split('-').map(Number); return new Date(a, b - 1, c).getDay(); };
+  return { ...longer, extra: (mission.extra || []).filter((x) => !isPlannedNight(longer, x, weekdayOf(x))) };
+}
+
 /** Une nuit est travaillée si elle est prévue et pas retirée, ou ajoutée à la main, jusqu'à la fin de la « souplesse » du contrat. */
 const isWorkedNight = (mission, date, weekday) => date >= mission.start && date <= (mission.flexEnd || mission.end)
   && ((isPlannedNight(mission, date, weekday) && !(mission.off || []).includes(date)) || (mission.extra || []).includes(date));

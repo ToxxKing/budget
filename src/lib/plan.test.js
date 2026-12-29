@@ -66,7 +66,7 @@ describe('plan corrigé, collé après le premier', () => {
     expect(cashNow(second, day(21))).toBe(323);
     expect(second.items.find((i) => i.id === 'frais').amount).toBe(12);
     expect(salaryAt(second, '2027-01')).toBeGreaterThan(salaryAt(first, '2027-01'));
-    expect(salaryAt(second, '2027-02')).toBeGreaterThan(salaryAt(first, '2027-02')); // fin de mission calculée aussi sur la prime
+    expect(salaryAt(second, '2027-03')).toBeGreaterThan(salaryAt(first, '2027-03')); // fin de mission calculée aussi sur la prime
   });
 });
 

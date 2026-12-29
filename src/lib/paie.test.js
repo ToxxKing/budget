@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { monthDays, monthPay, missionPays, salaryChangesFrom, PAY_RULES } from './paie';
-import { realMission } from './defaults';
+import { extendMission, monthDays, monthPay, missionPays, salaryChangesFrom, PAY_RULES } from './paie';
+import { defaultState, LAST_NIGHT, migrate, realMission } from './defaults';
 
-const mission = realMission();
+// La mission d'origine, finie le 2 janvier au matin. La prolongation est testée à part.
+const mission = { ...realMission(), end: '2027-01-02', flexEnd: '2027-01-12' };
 const withPeak = (payKey = '2027-01') => ({ ...mission, peak: { brut: 500, payKey, count: true } });
 
 describe('paie d\'intérim', () => {
@@ -95,5 +96,60 @@ describe('paie d\'intérim', () => {
   it('donne les paies prévues pour le budget, puis zéro après la mission', () => {
     const ch = salaryChangesFrom(mission);
     expect(ch).toEqual([{ from: '2026-12', amount: 2097 }, { from: '2027-01', amount: 2446 }, { from: '2027-02', amount: 1108 }, { from: '2027-03', amount: 0 }]);
+  });
+});
+
+describe('mission prolongée jusqu\'au 14 février', () => {
+  const longer = extendMission(withPeak(), LAST_NIGHT);
+
+  it('janvier : 19 nuits dont 5 dimanches, février : 8 nuits dont 2 dimanches, celle du 14 comprise', () => {
+    const jan = monthPay(longer, '2027-01');
+    expect([jan.nights, jan.sundays, jan.sundaysAlone, jan.holidays]).toEqual([19, 5, 0, 1]);
+    expect(jan.brut).toBe(3725.82); // 18 × 165,19 + 161,75 + 5 × 118,13
+    const feb = monthPay(longer, '2027-02');
+    expect([feb.nights, feb.sundays, feb.sundaysAlone]).toEqual([8, 2, 0]);
+    expect(feb.brut).toBe(1557.78); // 8 × 165,19 + 2 × 118,13
+    expect(monthDays(longer, '2027-02').filter((d) => d.worked).at(-1).date).toBe('2027-02-14');
+  });
+
+  it('la paie de février est classique, le solde de tout compte passe en mars', () => {
+    const pays = missionPays(longer);
+    expect(pays.map((p) => [p.payKey, p.last])).toEqual([['2026-12', false], ['2027-01', false], ['2027-02', false], ['2027-03', true]]);
+    expect(pays[2].ifm + pays[2].iccp).toBe(0);
+    const total = 2667.14 + 3112.12 + 500 + 3725.82 + 1557.78;
+    expect(pays[3].ifm).toBeCloseTo(total * 0.1, 1);
+    expect(pays[3].iccp).toBeCloseTo((total + pays[3].ifm) * 0.1, 1);
+    expect(salaryChangesFrom(longer).map((c) => c.amount)).toEqual([2097, 2839, 2928, 3133, 0]);
+  });
+
+  it('sur l\'iPhone : garde les nuits retirées, la prime, le bulletin et les paies saisies à la main', () => {
+    const old = defaultState();
+    old.version = 5;
+    old.settings.mission = { ...withPeak(), off: ['2026-12-12', '2027-01-02'], extra: ['2026-12-17', '2027-01-03', '2027-01-06'], rules: { pas: 1 } };
+    old.settings.salaryChanges = [...salaryChangesFrom(old.settings.mission), { from: '2027-05', amount: 1500, manual: true }];
+    const s = migrate(old);
+    const m = s.settings.mission;
+    expect([m.end, m.flexEnd]).toEqual(['2027-02-15', '2027-02-14']);
+    expect(m.off).toEqual(['2026-12-12']); // le 2 janvier était retiré parce que la mission finissait
+    expect(m.extra).toEqual(['2026-12-17', '2027-01-06']); // le 3 janvier est maintenant prévu
+    expect([m.peak, m.rules, m.actual]).toEqual([old.settings.mission.peak, { pas: 1 }, old.settings.mission.actual]);
+    expect(s.settings.salaryChanges.find((c) => c.from === '2027-05').amount).toBe(1500);
+    expect(s.settings.salaryChanges.find((c) => c.from === '2027-03').amount).toBeGreaterThan(3000);
+    expect([s.items, s.expenses, s.paid]).toEqual([old.items, old.expenses, old.paid]);
+    expect(migrate(s)).toEqual(s);
+  });
+
+  it('la nuit du 2 janvier retirée à la main redevient travaillée, même si l\'ancienne fin était le 3', () => {
+    const old = { ...defaultState(), version: 5 };
+    old.settings = { ...old.settings, mission: { ...mission, end: '2027-01-03', off: ['2027-01-02'] } };
+    expect(monthPay(migrate(old).settings.mission, '2027-01').nights).toBe(19);
+  });
+
+  it('ne touche pas à une autre mission, ni à une mission déjà plus longue', () => {
+    const other = { ...defaultState(), version: 5 };
+    other.settings = { ...other.settings, mission: { ...mission, start: '2027-03-01', end: '2027-04-01' } };
+    expect(migrate(other).settings.mission.end).toBe('2027-04-01');
+    const far = { ...mission, end: '2027-03-01' };
+    expect(extendMission(far, LAST_NIGHT)).toBe(far);
   });
 });

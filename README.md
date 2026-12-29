@@ -25,6 +25,10 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.22
+- Ma paie : la mission est prolongée jusqu'à la nuit du 14 au 15 février 2027. La paie de février devient une paie classique, et le solde de tout compte (fin de mission et congés payés) passe en mars.
+- La nouvelle date s'applique toute seule à l'ouverture. Les nuits retirées, le bulletin reçu, la prime et les réglages de paie sont gardés.
+
 ## Nouveautés de la version 4.21
 - Ma paie : un dimanche est majoré à 100 % seulement si le samedi du même week-end est travaillé, sinon à 50 %.
 

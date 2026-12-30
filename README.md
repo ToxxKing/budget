@@ -25,6 +25,9 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.23
+- L'argent du compte est gardé pour vivre jusqu'à la paie de janvier : l'accueil montre ce qu'il en reste et combien ça fait par jour. Il n'est plus compté dans ce qui reste en fin de mois, ni pour les projets. Le budget par semaine reprend avec la paie.
+
 ## Nouveautés de la version 4.22
 - Ma paie : la mission est prolongée jusqu'à la nuit du 14 au 15 février 2027. La paie de février devient une paie classique, et le solde de tout compte (fin de mission et congés payés) passe en mars.
 - La nouvelle date s'applique toute seule à l'ouverture. Les nuits retirées, le bulletin reçu, la prime et les réglages de paie sont gardés.

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, ClipboardPaste, ShoppingCart, CloudUpload, S
 import { useApp } from '../lib/store';
 import { eur } from '../lib/format';
 import { monthKeyOf, monthName, todayKey } from '../lib/dates';
-import { canClose, cashNow, expensesOf, firstOpenMonth, projectsView, salaryAt, spendDetail, spendable } from '../lib/engine';
+import { canClose, cashNow, expensesOf, firstOpenMonth, livingMoney, projectsView, salaryAt, spendDetail, spendable } from '../lib/engine';
 import { isIOS, isStandalone } from '../lib/storage';
 import { AnimatedNumber } from '../components/motion';
 import { SunsetSky } from '../components/sunset';
@@ -58,6 +58,8 @@ export default function Home() {
   const negative = sp.amount < 0;
   // Avec un budget par semaine, c'est lui la réponse à « combien je peux dépenser ? ». Un manque passe avant.
   const week = negative ? null : weekView(state, now);
+  // Argent du compte gardé pour vivre jusqu'à la paie : à dépenser d'ici là, à part de ce qui reste en fin de mois.
+  const live = negative ? null : livingMoney(state, now);
 
   return (
     <div className="flex flex-col gap-3 pt-4">
@@ -75,16 +77,18 @@ export default function Home() {
           </div>
         </header>
         <div className="px-1 pt-7">
-          <div className="text-[16px] font-bold leading-snug">{week ? (week.left >= 0 ? 'Encore à dépenser jusqu\'à dimanche' : 'Cette semaine, tu as dépassé de') : negative ? `Fin ${until}, il te manquera` : `Encore à dépenser avant ta paie du ${dayMonth(sp.payday)}`}</div>
-          <AnimatedNumber value={Math.abs(week ? week.left : sp.amount)} format={(v) => eur(v, 0)} className="num block mt-1 text-[clamp(56px,19vw,76px)] font-extrabold tracking-[-0.04em] leading-none" />
+          <div className="text-[16px] font-bold leading-snug">{live != null && live < 0 ? 'Ton compte est dépassé de' : week ? (week.left >= 0 ? 'Encore à dépenser jusqu\'à dimanche' : 'Cette semaine, tu as dépassé de') : negative ? `Fin ${until}, il te manquera` : `Encore à dépenser avant ta paie du ${dayMonth(sp.payday)}`}</div>
+          <AnimatedNumber value={Math.abs(live ?? (week ? week.left : sp.amount))} format={(v) => eur(v, 0)} className="num block mt-1 text-[clamp(56px,19vw,76px)] font-extrabold tracking-[-0.04em] leading-none" />
           {/* Colonne étroite : le texte ne passe jamais devant le soleil */}
           <div className="mt-3 min-h-[92px] max-w-[56%]">
-            {week
+            {live != null
+              ? <><div className="text-[19px] font-bold">soit {eur(Math.max(0, Math.floor(live / sp.days)), 0)} par jour</div><div className="text-[13.5px] font-semibold mt-0.5">Il te restera {eur(sp.amount, 0)} fin {until}, une fois tout payé</div></>
+              : week
               ? <><div className="text-[19px] font-bold">sur {eur(week.amount, 0)} par semaine</div><div className="text-[13.5px] font-semibold mt-0.5">Il te restera {eur(sp.amount, 0)} fin {until}, une fois tout payé</div></>
               : negative
               ? <div className="text-[15px] font-bold leading-snug">une fois tout payé, projets compris. Garde ou gagne cette somme d'ici là, et ça passe.</div>
               : <div className="text-[19px] font-bold">soit {eur(sp.perDay, 0)} par jour</div>}
-            {sp.protects && !negative && !week && <div className="text-[13.5px] font-semibold mt-0.5">Projets déjà mis à part</div>}
+            {sp.protects && !negative && !week && live == null && <div className="text-[13.5px] font-semibold mt-0.5">Projets déjà mis à part</div>}
           </div>
           <div className="h-[104px] pt-3">
             {detail && (
@@ -98,7 +102,7 @@ export default function Home() {
 
       {detail && showDetail && (
         <dl className="num rounded-[24px] bg-card px-4 py-2.5 text-[15px] font-semibold">
-          {[['Ce que tu as aujourd\'hui', detail.have], [`Ce qui rentre d'ici fin ${until}`, detail.income], ['Factures, dettes et vie courante', -detail.bills], ['Tes projets', -detail.projects]].map(([l, v]) => (
+          {[['Ce que tu as aujourd\'hui', detail.have], [`Ce qui rentre d'ici fin ${until}`, detail.income], ...(detail.living > 0 ? [['Pour vivre jusqu\'à ta paie', -detail.living]] : []), ['Factures, dettes et vie courante', -detail.bills], ['Tes projets', -detail.projects]].map(([l, v]) => (
             <div key={l} className="flex justify-between gap-3 py-1.5 border-b border-line"><dt className="text-muted">{l}</dt><dd>{v < 0 ? '−' : ''}{eur(Math.abs(v), 0)}</dd></div>
           ))}
           <div className="flex justify-between gap-3 py-1.5 font-extrabold"><dt>{negative ? 'Il manque' : 'Il reste'}</dt><dd>{eur(Math.abs(detail.amount), 0)}</dd></div>

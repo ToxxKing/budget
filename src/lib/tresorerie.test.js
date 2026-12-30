@@ -70,7 +70,7 @@ describe('mise à jour v4.3 → v4.4 sur l\'iPhone', () => {
     old.settings.mission = { ...old.settings.mission, off: ['2026-12-25'], peak: undefined, rules: undefined };
     old.items.push({ id: 'prime-q4', name: 'Prime Q4 (bonus)', amount: 475, cat: 'revenu', rec: 'ponctuel', month: '2027-02', maybe: true });
     const s = migrate(old);
-    expect(s.version).toBe(6);
+    expect(s.version).toBe(7);
     expect(s.settings.mission.off).toEqual([]);
     expect(s.settings.mission.peak).toEqual({ brut: 500, payKey: '2027-01', count: false });
     expect(s.items.some((i) => i.id === 'prime-q4')).toBe(false);

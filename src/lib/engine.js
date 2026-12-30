@@ -9,7 +9,7 @@
  *  - épargné (saved): revenu + report entrant positif − dépenses − report sortant positif.
  *                     Un report positif est de l'argent gardé de côté pour le mois suivant, donc pas épargné.
  */
-import { addMonths, daysInMonth, monthDiff, monthKeyOf, todayKey, daysBetween } from './dates';
+import { addMonths, dayKeyOf, daysInMonth, monthDiff, monthKeyOf, todayKey, daysBetween } from './dates';
 import { round2 } from './format';
 
 const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
@@ -142,6 +142,18 @@ export function actualMonth(state, key) {
 }
 
 /**
+ * Dépenses d'une enveloppe : { spent } pris sur son budget, { living } pris sur l'argent du compte gardé pour vivre
+ * jusqu'à la paie (avant settings.liveUntil, le mois de cette paie). Le budget du mois commence alors avec la paie.
+ */
+function envelopeSpent(state, key, itemId) {
+  const { liveUntil } = state.settings;
+  const apart = !!state.cash && liveUntil?.slice(0, 7) === key;
+  let spent = 0; let living = 0;
+  for (const e of expensesOf(state, key, itemId)) { if (apart && e.date < liveUntil) living += e.amount; else spent += e.amount; }
+  return { spent, living };
+}
+
+/**
  * Prévision du mois en cours, corrigée par le réel :
  * lignes payées au montant réel, non payées au montant prévu,
  * enveloppes au maximum entre budget et dépensé, hors-budget en plus.
@@ -158,8 +170,8 @@ export function forecastMonth(state, key) {
     committed += p ? p.amount : l.amount;
   }
   for (const env of plan.envelopes) {
-    const spent = expensesOf(state, key, env.item.id).reduce((a, e) => a + e.amount, 0);
-    committed += Math.max(env.budget, spent);
+    const { spent, living } = envelopeSpent(state, key, env.item.id);
+    committed += living + Math.max(env.budget, spent);
   }
   committed += act.byCat.autre;
   const income = plan.income;
@@ -548,6 +560,15 @@ function computedCash(state, now) {
 export const cashNow = (state, now = new Date()) => round2(computedCash(state, now) + (state.cash?.adjust || 0));
 
 /**
+ * Argent du compte gardé pour vivre jusqu'à la paie du settings.liveUntil : il n'est promis à rien d'autre.
+ * null quand la règle ne s'applique pas (pas de solde saisi, ou paie déjà tombée).
+ */
+export function livingMoney(state, now = new Date()) {
+  const { liveUntil } = state.settings;
+  return state.cash && liveUntil && dayKeyOf(now) < liveUntil ? round2(cashNow(state, now) - state.cash.aside) : null;
+}
+
+/**
  * Recale l'appli sur l'argent réel : bank = solde du compte, aside = argent gardé ailleurs pour les projets.
  * On garde l'écart avec le calcul (adjust) : les dépenses et les échéances cochées ensuite continuent de compter.
  */
@@ -574,12 +595,12 @@ export function leftoverBefore(state, cur) {
 /**
  * Argent gardé chaque mois de cur à until (inclus), cumulé, en partant de ce qui reste des mois d'avant s'il y a des projets.
  * Mois en cours : prévu corrigé par le réel (forecastMonth). Mois suivants : prévu.
- * extra = { [mois]: montant } dépenses hypothétiques en plus.
+ * extra = { [mois]: montant } dépenses hypothétiques en plus. living = argent gardé pour vivre, compté comme dépensé.
  */
-export function cashPlan(state, cur, until, extra = {}, { free = false } = {}) {
+export function cashPlan(state, cur, until, extra = {}, { free = false, living = 0 } = {}) {
   const out = [];
   // Sans projet (free), le reste d'un mois part en épargne : on ne le propose pas à dépenser.
-  let cum = free ? 0 : leftoverBefore(state, cur);
+  let cum = free ? 0 : leftoverBefore(state, cur) - Math.max(0, living || 0);
   for (let k = cur, guard = 0; k <= until && guard < 120; k = addMonths(k, 1), guard++) {
     const m = k === cur ? forecastMonth(state, k) : planMonth(state, k);
     const saved = (free ? m.free : m.saved) - (extra[k] || 0);
@@ -617,7 +638,7 @@ export function spendable(state, now = new Date(), extra = {}) {
   const days = Math.max(1, daysBetween(now, pay));
   // Sans projet à protéger, on garde l'habitude d'épargne : on raisonne sur le reste libre.
   const until = [cur, last, ...Object.keys(extra)].filter(Boolean).sort().at(-1);
-  const plan = cashPlan(state, cur, until, extra, { free: !last });
+  const plan = cashPlan(state, cur, until, extra, { free: !last, living: livingMoney(state, now) });
   const low = plan.reduce((a, x) => (x.cum < a.cum ? x : a), plan[0]);
   const amount = round2(low.cum);
   return { amount, perDay: Math.max(0, Math.floor(amount / days)), payday: pay, days, low, protects: !!last };
@@ -625,7 +646,7 @@ export function spendable(state, now = new Date(), extra = {}) {
 
 /**
  * Le détail de spendable() : ce que tu as, ce qui rentre, ce qui sort, jusqu'au mois le plus serré.
- * have + income - bills - projects = amount (quand il y a des projets à protéger).
+ * have + income - living - bills - projects = amount (quand il y a des projets à protéger).
  */
 export function spendDetail(state, now = new Date()) {
   const cur = currentKey(state, now);
@@ -638,7 +659,7 @@ export function spendDetail(state, now = new Date()) {
   if (!paydayPassed(state, cur, now)) income += salaryAt(state, cur);
   [...plan.lines, ...plan.incomes].filter((it) => !state.paid[paidKey(cur, it.id)]).forEach(add);
   for (const env of plan.envelopes) {
-    bills += Math.max(0, env.budget - expensesOf(state, cur, env.item.id).reduce((a, e) => a + e.amount, 0));
+    bills += Math.max(0, env.budget - envelopeSpent(state, cur, env.item.id).spent);
   }
   for (let k = addMonths(cur, 1); k <= low.key; k = addMonths(k, 1)) {
     const m = planMonth(state, k);
@@ -646,7 +667,7 @@ export function spendDetail(state, now = new Date()) {
     projects += m.byCat.projet;
     bills += m.expenses - m.byCat.projet;
   }
-  return { have, income: round2(income), bills: round2(bills), projects: round2(projects), amount, until: low.key };
+  return { have, income: round2(income), bills: round2(bills), projects: round2(projects), living: Math.max(0, livingMoney(state, now) || 0), amount, until: low.key };
 }
 
 /** Projets (lignes « projet ») avec ce qui sera déjà de côté avant leur mois, et s'ils passent. */
@@ -656,7 +677,7 @@ export function projectsView(state, now = new Date()) {
   const lateIds = new Set(lateLines(state, cur).map((x) => x.it.id));
   const list = state.items.filter((it) => isProject(it) && it.rec === 'ponctuel' && (it.month >= cur || lateIds.has(it.id))).sort((a, b) => a.month.localeCompare(b.month));
   const last = list.filter((p) => !p.maybe).reduce((m, p) => (p.month > m ? p.month : m), cur);
-  const plan = cashPlan(state, cur, last);
+  const plan = cashPlan(state, cur, last, {}, { living: livingMoney(state, now) });
   const cumAt = (k) => plan.find((x) => x.key === k)?.cum ?? 0;
   let usedBefore = 0; // projets déjà « servis » avant celui-ci, pour ne pas compter deux fois le même argent
   return list.map((p) => {

@@ -13,7 +13,7 @@
  * }
  */
 import { addMonths, dayKeyOf, monthKeyOf } from './dates';
-import { expensesOf, isEnvelope, itemApplies, paidKey, setCash } from './engine';
+import { expensesOf, isEnvelope, itemApplies, livingMoney, paidKey, setCash } from './engine';
 import { round2 } from './format';
 import { mergePays } from './paie';
 
@@ -154,9 +154,11 @@ export function applyPlan(state, plan, now = new Date()) {
 export function weekView(state, now = new Date()) {
   const w = state.weekly;
   const today = dayKeyOf(now);
-  if (!w?.amount || (w.until && today > w.until)) return null;
+  const { liveUntil } = state.settings;
+  // Jusqu'à la paie, c'est l'argent du compte qui compte : le budget par semaine reprend avec elle.
+  if (!w?.amount || (w.until && today > w.until) || livingMoney(state, now) != null) return null;
   const monday = dayKeyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)));
-  const from = w.from > monday ? w.from : monday;
+  const from = [monday, w.from, state.cash ? liveUntil : null].filter(Boolean).sort().at(-1);
   const cats = new Map(state.items.map((i) => [i.id, i.cat]));
   const spent = state.expenses
     .filter((e) => e.date >= from && e.date <= today && (!e.itemId || cats.get(e.itemId) === 'vie'))

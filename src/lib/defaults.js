@@ -2,7 +2,7 @@ import { dayKeyOf } from './dates';
 import { standardMonth } from './engine';
 import { extendMission, mergePays, salaryChangesFrom } from './paie';
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 /**
  * Taux réglementé par défaut du Livret A et du LDDS (en vigueur du 1er août 2026 au 31 janvier 2027).
@@ -202,6 +202,12 @@ export function migrate(input) {
       s.settings.mission = extendMission(m, LAST_NIGHT, '2027-01-02');
       s.settings.salaryChanges = mergePays(s.settings.salaryChanges, s.settings.mission);
     }
+    s.version = 6;
+  }
+
+  if (s.version < 7) {
+    // v4.23 : l'argent du compte sert à vivre jusqu'à la paie de janvier, il ne compte plus dans ce qui reste en fin de mois.
+    s.settings.liveUntil = s.settings.liveUntil || '2027-01-10';
     s.version = SCHEMA_VERSION;
   }
 

@@ -4,6 +4,7 @@
  * plan = {
  *   at: 'AAAA-MM-JJ',                 jour où les montants ont été donnés
  *   cash: { bank, aside },            argent réel ce jour-là
+ *   aside: 300,                       nouvel argent de côté, sans toucher à celui du compte (une fois par rev)
  *   lines: [{ id, set, overrides, unpaid, keepIfPaid }],
  *   rev: 'AAAA-MM-JJTHH:MM',          version du plan : un plan plus ancien ne remplace pas un plus récent
  *   only: true,                       lines est tout le budget : le reste s'arrête et ne compte plus
@@ -63,7 +64,7 @@ function replaceLines(state, lines, key) {
 }
 
 /** Format de texte que cette version de l'appli sait lire. Un texte plus récent demande de mettre l'appli à jour. */
-export const PACK_FORMAT = 3;
+export const PACK_FORMAT = 4;
 
 /** Version d'un plan. Le premier plan complet n'en portait pas. */
 const revOf = (plan) => plan.rev ?? (plan.only ? `${plan.at}T06:58` : '');
@@ -146,6 +147,10 @@ export function applyPlan(state, plan, now = new Date()) {
     // Dépenses saisies pour un jour d'après : elles ne sont pas encore dans l'argent donné.
     const since = state.expenses.filter((e) => e.date > plan.at).reduce((a, e) => a + e.amount, 0);
     next = setCash(next, { bank: round2(plan.cash.bank - since), aside: plan.cash.aside, at: plan.at }, now);
+  }
+  // Achat payé avec l'argent de côté : seul celui-ci change, le compte garde les dépenses saisies depuis.
+  if (Number.isFinite(plan.aside) && next.cash && revOf(plan) > (state.planRev || '')) {
+    next = { ...next, cash: { ...next.cash, aside: plan.aside, adjust: round2(next.cash.adjust + plan.aside - next.cash.aside) } };
   }
   return next;
 }

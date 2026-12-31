@@ -25,6 +25,9 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.24
+- Un texte à coller peut changer l'argent de côté sans toucher à celui du compte (achat payé en liquide, par exemple).
+
 ## Nouveautés de la version 4.23
 - L'argent du compte est gardé pour vivre jusqu'à la paie de janvier : l'accueil montre ce qu'il en reste et combien ça fait par jour. Il n'est plus compté dans ce qui reste en fin de mois, ni pour les projets. Le budget par semaine reprend avec la paie.
 

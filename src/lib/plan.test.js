@@ -197,3 +197,21 @@ describe('plan complet collé dans une version trop ancienne', () => {
     expect(packProblem(s, { format: 99, plan: { at: '2026-12-21', lines } })).toBe('update');
   });
 });
+
+describe('argent de côté changé seul', () => {
+  it('garde l\'argent du compte et les dépenses saisies depuis, une seule fois par plan', () => {
+    const first = applyPlan(defaultState(), { at: '2026-12-21', rev: '2026-12-21T10:00', cash: { bank: 100, aside: 500 }, lines: [] }, day(21));
+    const s = { ...first, expenses: [...first.expenses, exp('a', 10, '2026-12-22')] };
+    const plan2 = { at: '2026-12-21', rev: '2026-12-22T10:00', cash: { bank: 100, aside: 500 }, aside: 300, lines: [] };
+    const r = applyPlan(s, plan2, day(22));
+    expect(r.cash.aside).toBe(300);
+    expect(cashNow(r, day(22))).toBe(390); // 90 sur le compte, 300 de côté
+    // Recollé après un changement à la main : rien ne bouge.
+    const later = { ...r, cash: { ...r.cash, aside: 250, adjust: r.cash.adjust - 50 } };
+    expect(applyPlan(later, plan2, day(22)).cash).toEqual(later.cash);
+    // Collé sans le premier texte : même résultat.
+    const base = defaultState();
+    const alone = applyPlan({ ...base, expenses: [...base.expenses, exp('a', 10, '2026-12-22')] }, plan2, day(22));
+    expect([alone.cash.aside, cashNow(alone, day(22))]).toEqual([300, 390]);
+  });
+});

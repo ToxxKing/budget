@@ -3,8 +3,9 @@
  *
  * plan = {
  *   at: 'AAAA-MM-JJ',                 jour où les montants ont été donnés
- *   cash: { bank, aside },            argent réel ce jour-là
+ *   cash: { bank, aside, wallet },    argent réel ce jour-là (wallet = liquide à dépenser)
  *   aside: 300,                       nouvel argent de côté, sans toucher à celui du compte (une fois par rev)
+ *   wallet: 20,                       nouvel argent liquide, sans toucher au compte (une fois par rev)
  *   lines: [{ id, set, overrides, unpaid, keepIfPaid }],
  *   rev: 'AAAA-MM-JJTHH:MM',          version du plan : un plan plus ancien ne remplace pas un plus récent
  *   only: true,                       lines est tout le budget : le reste s'arrête et ne compte plus
@@ -14,7 +15,7 @@
  * }
  */
 import { addMonths, dayKeyOf, monthKeyOf } from './dates';
-import { expensesOf, isEnvelope, itemApplies, livingMoney, paidKey, setCash } from './engine';
+import { expensesOf, isEnvelope, itemApplies, livingMoney, paidKey, setCash, walletNow, withWallet } from './engine';
 import { round2 } from './format';
 import { mergePays } from './paie';
 
@@ -64,7 +65,7 @@ function replaceLines(state, lines, key) {
 }
 
 /** Format de texte que cette version de l'appli sait lire. Un texte plus récent demande de mettre l'appli à jour. */
-export const PACK_FORMAT = 4;
+export const PACK_FORMAT = 5;
 
 /** Version d'un plan. Le premier plan complet n'en portait pas. */
 const revOf = (plan) => plan.rev ?? (plan.only ? `${plan.at}T06:58` : '');
@@ -145,12 +146,15 @@ export function applyPlan(state, plan, now = new Date()) {
   // Plan corrigé, collé par-dessus un plan du même jour : l'argent réel a déjà été donné et suit les dépenses depuis.
   if (plan.cash && !(state.planAt >= plan.at)) {
     // Dépenses saisies pour un jour d'après : elles ne sont pas encore dans l'argent donné.
-    const since = state.expenses.filter((e) => e.date > plan.at).reduce((a, e) => a + e.amount, 0);
-    next = setCash(next, { bank: round2(plan.cash.bank - since), aside: plan.cash.aside, at: plan.at }, now);
+    const since = state.expenses.filter((e) => e.date > plan.at && !e.cash).reduce((a, e) => a + e.amount, 0);
+    next = setCash(next, { bank: round2(plan.cash.bank - since), aside: plan.cash.aside, wallet: plan.cash.wallet, at: plan.at }, now);
   }
-  // Achat payé avec l'argent de côté : seul celui-ci change, le compte garde les dépenses saisies depuis.
-  if (Number.isFinite(plan.aside) && next.cash && revOf(plan) > (state.planRev || '')) {
-    next = { ...next, cash: { ...next.cash, aside: plan.aside, adjust: round2(next.cash.adjust + plan.aside - next.cash.aside) } };
+  // Argent de côté ou liquide qui change : le compte garde les dépenses saisies depuis.
+  if (next.cash && revOf(plan) > (state.planRev || '')) {
+    const aside = Number.isFinite(plan.aside) ? plan.aside : next.cash.aside;
+    const wallet = Number.isFinite(plan.wallet) ? plan.wallet : walletNow(next);
+    const adjust = round2(next.cash.adjust + aside - next.cash.aside + wallet - walletNow(next));
+    next = withWallet({ ...next, cash: { ...next.cash, aside, adjust } }, wallet);
   }
   return next;
 }

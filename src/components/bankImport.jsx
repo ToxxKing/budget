@@ -5,7 +5,7 @@ import { CATS } from '../lib/defaults';
 import { packProblem, removedBy } from '../lib/plan';
 import { eur, parseAmount, toInput } from '../lib/format';
 import { formatDay, monthLabel } from '../lib/dates';
-import { asideGuess, cashNow, isEnvelope } from '../lib/engine';
+import { asideGuess, bankNow, isEnvelope, walletNow } from '../lib/engine';
 import { decodeBytes, importPack, importStatement, prepareImport, readPack, targetsFor } from '../lib/bankImport';
 import { Sheet, Field, PrimaryBtn, GhostBtn, Chip } from './ui';
 
@@ -119,7 +119,7 @@ export function BankImportSheet() {
                 <span className="text-[14px] text-muted">Sur ton compte le {formatDay(balance.date, { day: 'numeric', month: 'long' })}</span>
                 <span className="num text-[18px] font-bold">{eur(balance.amount)}</span>
               </div>
-              <Field label="Argent de côté pour tes projets (€)" hint="Ce que tu gardes ailleurs que sur ce compte : espèces, autre banque… Corrige si besoin.">
+              <Field label="Argent de côté pour tes projets (€)" hint="Ce que tu gardes pour plus tard ailleurs que sur ce compte, sans le liquide à dépenser. Corrige si besoin.">
                 <input id="bank-aside" inputMode="decimal" value={aside} onChange={(e) => setAside(e.target.value)} placeholder="0" className="input num w-full font-bold" />
               </Field>
             </div>
@@ -241,7 +241,8 @@ export function PasteSheet() {
     const lines = [
       state.planRev && ['Plan', `${formatDay(state.planRev.slice(0, 10))} à ${state.planRev.slice(11)}`],
       count > 0 && ['Dépenses ajoutées', count],
-      state.cash && ['Sur ton compte', eur(cashNow(state) - state.cash.aside)],
+      state.cash && ['Sur ton compte', eur(bankNow(state))],
+      state.cash && walletNow(state) !== 0 && ['En liquide', eur(walletNow(state))],
       state.cash && ['De côté pour tes projets', eur(state.cash.aside)],
       ...(notes || []),
       removed?.length > 0 && ['Lignes retirées', removed.join(', ')],

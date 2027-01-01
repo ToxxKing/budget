@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, ClipboardPaste, ShoppingCart, CloudUpload, S
 import { useApp } from '../lib/store';
 import { eur } from '../lib/format';
 import { monthKeyOf, monthName, todayKey } from '../lib/dates';
-import { canClose, cashNow, expensesOf, firstOpenMonth, livingMoney, projectsView, salaryAt, spendDetail, spendable } from '../lib/engine';
+import { bankNow, canClose, expensesOf, firstOpenMonth, livingMoney, projectsView, salaryAt, spendDetail, spendable, walletNow } from '../lib/engine';
 import { isIOS, isStandalone } from '../lib/storage';
 import { AnimatedNumber } from '../components/motion';
 import { SunsetSky } from '../components/sunset';
@@ -36,7 +36,7 @@ export default function Home() {
   const [showDetail, setShowDetail] = useState(false);
   const detail = sp.protects ? spendDetail(state, now) : null;
   const until = monthName(sp.low.key).toLowerCase();
-  const have = cashNow(state, now);
+  const wallet = walletNow(state);
   const next = projectsView(state, now).find((p) => !p.item.maybe);
   const payKey = monthKeyOf(sp.payday);
   const nextPay = salaryAt(state, payKey);
@@ -147,7 +147,7 @@ export default function Home() {
         <button onClick={() => openSheet('cash')} className="press rounded-[24px] bg-card p-4 flex flex-col text-left">
           <span className="text-[13px] font-bold text-muted">Sur ton compte</span>
           {state.cash
-            ? <><AnimatedNumber value={have - state.cash.aside} format={(v) => eur(v, 0)} className="num text-[26px] font-extrabold tracking-tight leading-tight" /><span className="num text-[12.5px] font-semibold text-muted">+ {eur(state.cash.aside, 0)} de côté</span></>
+            ? <><AnimatedNumber value={bankNow(state, now)} format={(v) => eur(v, 0)} className="num text-[26px] font-extrabold tracking-tight leading-tight" />{wallet !== 0 && <span className="num text-[12.5px] font-semibold text-muted">{wallet < 0 ? '−' : '+'} {eur(Math.abs(wallet), 0)} en liquide</span>}<span className="num text-[12.5px] font-semibold text-muted">+ {eur(state.cash.aside, 0)} de côté</span></>
             : <><span className="text-[18px] font-extrabold leading-tight mt-1 text-mint">Mettre mon solde</span><span className="mt-1 text-[12.5px] font-semibold text-muted">Il baissera à chaque dépense</span></>}
         </button>
         <button onClick={() => openSheet('expenses', { month: tKey })} className="press rounded-[24px] bg-card p-4 flex flex-col text-left">

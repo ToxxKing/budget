@@ -25,6 +25,10 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.25
+- Ma paie : la mission est encore prolongée, jusqu'au 28 février 2027. La paie de mars compte les nuits en plus. La nuit du 28 n'est pas comptée tant qu'elle n'est pas confirmée : elle s'ajoute en touchant le 28 dans « Ma paie ».
+- La nouvelle date s'applique toute seule à l'ouverture, sans toucher aux dépenses ni aux nuits déjà changées.
+
 ## Nouveautés de la version 4.24
 - Un texte à coller peut changer l'argent de côté sans toucher à celui du compte (achat payé en liquide, par exemple).
 

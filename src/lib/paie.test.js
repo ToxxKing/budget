@@ -100,7 +100,7 @@ describe('paie d\'intérim', () => {
 });
 
 describe('mission prolongée jusqu\'au 14 février', () => {
-  const longer = extendMission(withPeak(), LAST_NIGHT);
+  const longer = extendMission(withPeak(), '2027-02-14');
 
   it('janvier : 19 nuits dont 5 dimanches, février : 8 nuits dont 2 dimanches, celle du 14 comprise', () => {
     const jan = monthPay(longer, '2027-01');
@@ -129,13 +129,31 @@ describe('mission prolongée jusqu\'au 14 février', () => {
     old.settings.salaryChanges = [...salaryChangesFrom(old.settings.mission), { from: '2027-05', amount: 1500, manual: true }];
     const s = migrate(old);
     const m = s.settings.mission;
-    expect([m.end, m.flexEnd]).toEqual(['2027-02-15', '2027-02-14']);
+    expect([m.end, m.flexEnd]).toEqual(['2027-02-28', '2027-02-28']);
     expect(m.off).toEqual(['2026-12-12']); // le 2 janvier était retiré parce que la mission finissait
     expect(m.extra).toEqual(['2026-12-17', '2027-01-06']); // le 3 janvier est maintenant prévu
     expect([m.peak, m.rules, m.actual]).toEqual([old.settings.mission.peak, { pas: 1 }, old.settings.mission.actual]);
     expect(s.settings.salaryChanges.find((c) => c.from === '2027-05').amount).toBe(1500);
     expect(s.settings.salaryChanges.find((c) => c.from === '2027-03').amount).toBeGreaterThan(3000);
     expect([s.items, s.expenses, s.paid]).toEqual([old.items, old.expenses, old.paid]);
+    expect(migrate(s)).toEqual(s);
+  });
+
+  it('encore prolongée au 28 février : 15 nuits dont 3 dimanches, celle du 28 s\'ajoute à la main', () => {
+    const old = { ...defaultState(), version: 7 };
+    old.settings = { ...old.settings, mission: { ...longer, off: ['2027-02-06'] } };
+    old.settings.salaryChanges = salaryChangesFrom(old.settings.mission);
+    const s = migrate(old);
+    const m = s.settings.mission;
+    expect(m.off).toEqual(['2027-02-06']);
+    const full = { ...m, off: [] };
+    const feb = monthPay(full, '2027-02');
+    expect([feb.nights, feb.sundays, feb.sundaysAlone]).toEqual([15, 3, 0]);
+    expect(salaryChangesFrom(full).map((c) => c.amount)).toEqual([2097, 2839, 2928, 4345, 0]);
+    expect(s.settings.salaryChanges.slice(0, 3)).toEqual(old.settings.salaryChanges.slice(0, 3));
+    const with28 = { ...full, extra: ['2027-02-28'] };
+    expect([monthPay(with28, '2027-02').nights, monthPay(with28, '2027-02').sundays]).toEqual([16, 4]);
+    expect(salaryChangesFrom(with28).map((c) => c.amount)).toEqual([2097, 2839, 2928, 4615, 0]);
     expect(migrate(s)).toEqual(s);
   });
 

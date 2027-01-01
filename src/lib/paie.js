@@ -46,15 +46,16 @@ export const isPlannedNight = (mission, date, weekday) => date >= mission.start 
 
 /**
  * Prolonge la mission : lastNight est la date de sa dernière nuit, qui finit le lendemain matin.
+ * flexEnd est la dernière date où une nuit peut être ajoutée à la main.
  * Les nuits retirées à partir de resumeFrom, parce que l'ancienne mission était finie, redeviennent prévues. Une nuit ajoutée à la main
  * qui est maintenant prévue n'est plus « en plus », sinon on ne pourrait plus la retirer. Le reste ne change pas.
  */
-export function extendMission(mission, lastNight, resumeFrom = mission.end) {
+export function extendMission(mission, lastNight, resumeFrom = mission.end, flexEnd = lastNight) {
   const [y, m, d] = lastNight.split('-').map(Number);
   const next = new Date(y, m - 1, d + 1);
   const end = dayKey(next.getFullYear(), next.getMonth() + 1, next.getDate());
   if (!(mission.end < end)) return mission;
-  const longer = { ...mission, end, flexEnd: lastNight, off: (mission.off || []).filter((x) => x < resumeFrom) };
+  const longer = { ...mission, end, flexEnd, off: (mission.off || []).filter((x) => x < resumeFrom) };
   const weekdayOf = (x) => { const [a, b, c] = x.split('-').map(Number); return new Date(a, b - 1, c).getDay(); };
   return { ...longer, extra: (mission.extra || []).filter((x) => !isPlannedNight(longer, x, weekdayOf(x))) };
 }

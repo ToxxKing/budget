@@ -2,7 +2,7 @@ import { dayKeyOf } from './dates';
 import { standardMonth } from './engine';
 import { extendMission, mergePays, salaryChangesFrom } from './paie';
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /**
  * Taux réglementé par défaut du Livret A et du LDDS (en vigueur du 1er août 2026 au 31 janvier 2027).
@@ -27,7 +27,7 @@ export const CAT_ORDER = ['revenu', 'fixe', 'vie', 'shopping', 'dette', 'projet'
 export const SPEND_CATS = ['fixe', 'vie', 'shopping', 'dette', 'projet', 'autre'];
 
 /**
- * Chiffres réels de Mohamed (décembre 2026) : mission d'intérim prolongée jusqu'au 14 février 2027,
+ * Chiffres réels de Mohamed (décembre 2026) : mission d'intérim prolongée jusqu'au 28 février 2027,
  * paie versée vers le 10 du mois suivant, scooter 125 acheté comptant en janvier.
  * settings.salary = paie reçue en décembre ; salaryChanges = paies prévues ensuite (montants prudents).
  */
@@ -87,11 +87,15 @@ export const realExpenses = () => ([
   ['2026-12-17', null, 15.14, 'Yego'], ['2026-12-17', null, 21.9, 'NAV Paris'], ['2026-12-17', null, 17.7, 'Pathé Alésia'], ['2026-12-17', null, 9.9, 'SPM Paris'],
 ].map(([date, itemId, amount, note], i) => ({ id: `${REAL_STATEMENT.idPrefix}${i}`, itemId, amount, note, date })));
 
-/** Dernière nuit de la mission, prolongée fin décembre 2026 : celle du 14 au 15 février. Avant, elle finissait le 2 janvier au matin. */
-export const LAST_NIGHT = '2027-02-14';
+/**
+ * Fin du contrat, prolongé deux fois fin décembre 2026 (2 janvier, puis 14 février, puis 28 février).
+ * La nuit du 28 finit en mars : tant qu'elle n'est pas confirmée, la dernière nuit comptée est celle du 27. Elle s'ajoute dans « Ma paie ».
+ */
+export const CONTRACT_END = '2027-02-28';
+export const LAST_NIGHT = '2027-02-27';
 
 export const realMission = () => ({
-  start: '2026-11-09', end: '2027-02-15', flexEnd: LAST_NIGHT, days: [5, 6, 0, 1], off: [], extra: [],
+  start: '2026-11-09', end: '2027-02-28', flexEnd: CONTRACT_END, days: [5, 6, 0, 1], off: [], extra: [],
   actual: { '2026-11': { brut: 2667.14, net: 2096.6, nights: 14, sundays: 3 } },
   peak: { brut: 500, payKey: '2027-01', count: false },
   rules: {},
@@ -199,7 +203,7 @@ export function migrate(input) {
     const m = s.settings.mission;
     if (m && m.start < '2027-01-01') {
       // La nuit du 2 janvier a pu être retirée à la main : elle est de nouveau travaillée.
-      s.settings.mission = extendMission(m, LAST_NIGHT, '2027-01-02');
+      s.settings.mission = extendMission(m, '2027-02-14', '2027-01-02');
       s.settings.salaryChanges = mergePays(s.settings.salaryChanges, s.settings.mission);
     }
     s.version = 6;
@@ -208,6 +212,16 @@ export function migrate(input) {
   if (s.version < 7) {
     // v4.23 : l'argent du compte sert à vivre jusqu'à la paie de janvier, il ne compte plus dans ce qui reste en fin de mois.
     s.settings.liveUntil = s.settings.liveUntil || '2027-01-10';
+    s.version = 7;
+  }
+
+  if (s.version < 8) {
+    // v4.25 : la mission est encore prolongée, jusqu'au 28 février. Le solde de tout compte reste en mars, avec plus de nuits.
+    const m = s.settings.mission;
+    if (m && m.start < '2027-01-01') {
+      s.settings.mission = extendMission(m, LAST_NIGHT, m.end, CONTRACT_END);
+      s.settings.salaryChanges = mergePays(s.settings.salaryChanges, s.settings.mission);
+    }
     s.version = SCHEMA_VERSION;
   }
 

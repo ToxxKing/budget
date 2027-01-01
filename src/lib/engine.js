@@ -559,8 +559,20 @@ function computedCash(state, now) {
 /** Argent que tu as aujourd'hui (compte + mis de côté). */
 export const cashNow = (state, now = new Date()) => round2(computedCash(state, now) + (state.cash?.adjust || 0));
 
+/** Dépenses marquées « en liquide » : elles ne passent pas par le compte. */
+const paidInCash = (state) => state.expenses.reduce((a, e) => a + (e.cash ? e.amount : 0), 0);
+
+/** Argent liquide à dépenser : le dernier montant donné, moins les dépenses en liquide notées depuis. */
+export const walletNow = (state) => round2((state.cash?.walletIn ?? paidInCash(state)) - paidInCash(state));
+
+/** Fixe l'argent liquide. walletIn compte aussi les dépenses en liquide déjà notées : les modifier ou les supprimer suffit ensuite. */
+export const withWallet = (state, wallet) => ({ ...state, cash: { ...state.cash, walletIn: round2(wallet + paidInCash(state)) } });
+
+/** Solde du compte en banque : tout l'argent, sans le liquide ni l'argent de côté. */
+export const bankNow = (state, now = new Date()) => round2(cashNow(state, now) - (state.cash?.aside || 0) - walletNow(state));
+
 /**
- * Argent du compte gardé pour vivre jusqu'à la paie du settings.liveUntil : il n'est promis à rien d'autre.
+ * Argent du compte et argent liquide gardés pour vivre jusqu'à la paie du settings.liveUntil : ils ne sont promis à rien d'autre.
  * null quand la règle ne s'applique pas (pas de solde saisi, ou paie déjà tombée).
  */
 export function livingMoney(state, now = new Date()) {
@@ -569,11 +581,12 @@ export function livingMoney(state, now = new Date()) {
 }
 
 /**
- * Recale l'appli sur l'argent réel : bank = solde du compte, aside = argent gardé ailleurs pour les projets.
+ * Recale l'appli sur l'argent réel : bank = solde du compte, aside = argent gardé ailleurs pour les projets,
+ * wallet = argent liquide à dépenser (sans valeur, il ne change pas).
  * On garde l'écart avec le calcul (adjust) : les dépenses et les échéances cochées ensuite continuent de compter.
  */
-export function setCash(state, { bank, aside, at }, now = new Date()) {
-  return { ...state, cash: { bank, aside, at, adjust: round2(bank + aside - computedCash(state, now)) } };
+export function setCash(state, { bank, aside, at, wallet = walletNow(state) }, now = new Date()) {
+  return withWallet({ ...state, cash: { bank, aside, at, adjust: round2(bank + aside + wallet - computedCash(state, now)) } }, wallet);
 }
 
 /** Argent de côté proposé par défaut : le dernier saisi, sinon les virements d'épargne cochés. */

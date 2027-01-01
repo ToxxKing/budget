@@ -15,7 +15,7 @@
  */
 import { REAL_STATEMENT } from './defaults';
 import { applyPlan } from './plan';
-import { asideGuess, cashNow, expenseTarget, isEnvelope, itemApplies, lateLines, paidKey, setCash } from './engine';
+import { asideGuess, bankNow, expenseTarget, isEnvelope, itemApplies, lateLines, paidKey, setCash, walletNow, withWallet } from './engine';
 import { addMonths, daysInMonth } from './dates';
 import { uid } from './format';
 
@@ -352,7 +352,7 @@ const dayGap = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
 export function proposeRows(state, txs) {
   const { from, to, idPrefix } = REAL_STATEMENT;
   const seeded = state.expenses.some((e) => String(e.id).startsWith(idPrefix));
-  const manual = state.expenses.filter((e) => !e.bankId);
+  const manual = state.expenses.filter((e) => !e.bankId && !e.cash);
   const usedPaid = new Set();
   const isKnown = (tx, s) => {
     if (seeded && tx.date >= from && tx.date <= to) return true;
@@ -478,7 +478,7 @@ export function importStatement(state, { txs, rows, subs = [], balance = null, a
   if (balance && usesBalance(state, balance, rows)) next = cashFromStatement(next, balance, aside, now);
   else if (state.cash) {
     // L'argent réel a été saisi après ce relevé : ces opérations y sont déjà, il ne bouge pas.
-    next = setCash(next, { ...state.cash, bank: Math.round((cashNow(state, now) - state.cash.aside) * 100) / 100 }, now);
+    next = setCash(next, { ...state.cash, bank: bankNow(state, now) }, now);
   }
   return { state: next, daily };
 }
@@ -492,7 +492,7 @@ export const usesBalance = (state, balance, rows) => !state.cash || balance.date
  */
 export function cashFromStatement(state, balance, aside, now = new Date()) {
   const pending = state.expenses
-    .filter((e) => !e.bankId && !String(e.id).startsWith(REAL_STATEMENT.idPrefix) && (e.date > balance.date || dayGap(e.date, balance.date) <= 3))
+    .filter((e) => !e.bankId && !e.cash && !String(e.id).startsWith(REAL_STATEMENT.idPrefix) && (e.date > balance.date || dayGap(e.date, balance.date) <= 3))
     .reduce((a, e) => a + e.amount, 0);
   return setCash(state, { bank: Math.round((balance.amount - pending) * 100) / 100, aside, at: balance.date }, now);
 }
@@ -579,14 +579,18 @@ export function addShot(state, { expenses = [], balance = null }, now = new Date
     if (i >= 0) free.splice(i, 1);
     return i < 0 && !state.months?.[e.date.slice(0, 7)];
   });
-  const next = {
+  // Payé en liquide, d'après la capture : le liquide donné par le plan en tient déjà compte, il ne bouge pas.
+  const inCash = new Set(expenses.filter((e) => e.cash).map((e) => e.id));
+  const old = state.expenses.map((e) => (inCash.has(e.id) && !e.cash ? { ...e, cash: true } : e));
+  let next = {
     ...state,
-    expenses: [...state.expenses, ...added.map((e) => ({ ...e, itemId: expenseTarget(state, e.date) }))],
+    expenses: [...old, ...added.map((e) => ({ ...e, itemId: expenseTarget(state, e.date) }))],
     imported: [...(state.imported || []), ...fresh.map((e) => e.id)],
   };
+  if (state.cash) next = withWallet(next, walletNow(state));
   // Capture déjà collée, ou plus ancienne que le dernier solde : l'argent réel a pu bouger depuis, on n'y touche pas.
   if (!balance || again || balance.at < (state.cash?.at || '')) return { state: next, count: added.length };
-  const since = state.expenses.filter((e) => e.date > balance.at).reduce((a, e) => a + e.amount, 0);
+  const since = state.expenses.filter((e) => e.date > balance.at && !e.cash).reduce((a, e) => a + e.amount, 0);
   return { state: setCash(next, { bank: Math.round((balance.bank - since) * 100) / 100, aside: asideGuess(state), at: balance.at }, now), count: added.length };
 }
 

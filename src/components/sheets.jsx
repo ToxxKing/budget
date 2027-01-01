@@ -5,7 +5,7 @@ import { CATS, CAT_ORDER, LIVRET_A_RATE } from '../lib/defaults';
 import { CAT_ICONS } from './icons';
 import { eur, parseAmount, toInput, uid } from '../lib/format';
 import { formatDay, monthLabel, monthName, monthRange, todayDayKey, todayKey } from '../lib/dates';
-import { buildClosing, editItem, shownAmount, salaryAt, isEnvelope, itemApplies, shares, expenseTarget, asideGuess, cashNow, setCash } from '../lib/engine';
+import { buildClosing, editItem, shownAmount, salaryAt, isEnvelope, itemApplies, shares, expenseTarget, asideGuess, bankNow, setCash, walletNow } from '../lib/engine';
 import { setSalaryAt } from '../lib/paie';
 import { setWeekly } from '../lib/plan';
 import { confetti, confettiFrom } from '../lib/fx';
@@ -46,13 +46,14 @@ export function ExpenseSheet() {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [date, setDate] = useState(todayDayKey());
+  const [inCash, setInCash] = useState(false);
   const [bump, setBump] = useState(0);
   useEffect(() => {
     if (!open) return;
     if (editing) {
-      setAmount(toInput(editing.amount)); setNote(editing.note || ''); setDate(editing.date);
+      setAmount(toInput(editing.amount)); setNote(editing.note || ''); setDate(editing.date); setInCash(!!editing.cash);
     } else {
-      setAmount(''); setNote(''); setDate(todayDayKey());
+      setAmount(''); setNote(''); setDate(todayDayKey()); setInCash(false);
     }
   }, [open]); // eslint-disable-line
   const val = parseAmount(amount);
@@ -89,7 +90,7 @@ export function ExpenseSheet() {
     if (!val) return;
     // L'argent prévu pour la vie courante sert en premier. Une dépense modifiée garde son rattachement si sa date ne change pas.
     const auto = !editing || (date !== editing.date && (editing.itemId ?? null) === expenseTarget(state, editing.date));
-    const data = { itemId: auto ? expenseTarget(state, date) : editing.itemId ?? null, amount: val, note: note.trim(), date };
+    const data = { itemId: auto ? expenseTarget(state, date) : editing.itemId ?? null, amount: val, note: note.trim(), date, cash: inCash || undefined };
     if (editing) {
       update((s) => ({ ...s, expenses: s.expenses.map((x) => (x.id === editing.id ? { ...x, ...data } : x)) }));
       notify('Dépense modifiée', 'good');
@@ -100,7 +101,7 @@ export function ExpenseSheet() {
     update((s) => ({ ...s, expenses: [...s.expenses, { id, ...data }] }));
     confettiFrom(ev?.currentTarget || document.activeElement, { count: 22, power: 0.8 });
     // Dit où la dépense est comptée et ce qu'il reste sur le compte.
-    const left = state.cash ? ` · compte ${eur(cashNow(state) - val - state.cash.aside)}` : '';
+    const left = !state.cash ? '' : inCash ? ` · liquide ${eur(walletNow(state) - val)}` : ` · compte ${eur(bankNow(state) - val)}`;
     notify(`−${eur(val)} en ${monthName(date.slice(0, 7)).toLowerCase()}${left}`, 'good',
       { label: 'Annuler', run: () => { update((s) => ({ ...s, expenses: s.expenses.filter((x) => x.id !== id) })); notify('Dépense annulée'); } });
     closeSheet();
@@ -135,6 +136,10 @@ export function ExpenseSheet() {
 
         <div className="flex gap-2 mb-3">
           <input id="qe-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (ex : Burger)" className="input flex-1 min-w-0" autoComplete="off" />
+          {(state.cash || inCash) && (
+            <button type="button" onClick={() => setInCash(!inCash)} aria-pressed={inCash}
+              className={`press shrink-0 rounded-xl px-3.5 text-[14px] font-medium border ${inCash ? 'bg-fg text-bg border-fg' : 'bg-card2 border-line text-muted'}`}>En liquide</button>
+          )}
         </div>
         <div className="flex gap-2 mb-3">
           {[todayDayKey(), yesterday].map((d) => (
@@ -400,12 +405,14 @@ export function CashSheet() {
   const open = sheet?.type === 'cash';
   const [bank, setBank] = useState('');
   const [aside, setAside] = useState('');
+  const [wallet, setWallet] = useState('');
   const [week, setWeek] = useState('');
   useEffect(() => {
     if (!open) return;
     setWeek(toInput(state.weekly?.amount));
-    setBank(state.cash ? toInput(Math.round((cashNow(state) - state.cash.aside) * 100) / 100) : '');
+    setBank(state.cash ? toInput(bankNow(state)) : '');
     setAside(toInput(asideGuess(state)));
+    setWallet(toInput(Math.max(0, walletNow(state))));
   }, [open]); // eslint-disable-line
   if (!open) return null;
   // parseAmount ignore le signe : un compte à découvert se saisit avec un moins.
@@ -415,7 +422,7 @@ export function CashSheet() {
     if (!bank.trim()) return;
     const w = parseAmount(week);
     updateUndoable((s) => {
-      const next = setCash(s, { bank: bankValue, aside: parseAmount(aside), at: todayDayKey() });
+      const next = setCash(s, { bank: bankValue, aside: parseAmount(aside), wallet: parseAmount(wallet), at: todayDayKey() });
       return s.weekly && w > 0 && w !== s.weekly.amount ? setWeekly(next, w) : next;
     }, 'Ton argent est à jour', 'good');
     closeSheet();
@@ -426,7 +433,10 @@ export function CashSheet() {
         <Field label="Sur mon compte (€)" hint="Le solde affiché par ta banque.">
           <input id="cash-bank" inputMode="text" value={bank} onChange={(e) => setBank(e.target.value)} placeholder="0,00" className="input num w-full !text-[24px] font-bold" />
         </Field>
-        <Field label="De côté pour mes projets (€)" hint="Espèces, autre banque… ce qui n'est pas sur ce compte.">
+        <Field label="En liquide (€)" hint="Tes espèces à dépenser. Une dépense notée « En liquide » les fait baisser.">
+          <input id="cash-wallet" inputMode="decimal" value={wallet} onChange={(e) => setWallet(e.target.value)} placeholder="0" className="input num w-full !text-[24px] font-bold" />
+        </Field>
+        <Field label="De côté pour mes projets (€)" hint="Autre banque, épargne… l'argent que tu ne comptes pas dépenser au quotidien.">
           <input id="cash-aside" inputMode="decimal" value={aside} onChange={(e) => setAside(e.target.value)} placeholder="0" className="input num w-full !text-[24px] font-bold" />
         </Field>
         {state.weekly && (

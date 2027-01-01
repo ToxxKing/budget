@@ -25,6 +25,11 @@ Chaque `git push` sur `main` redéploie automatiquement. L'appli installée se m
 2. Bouton **Partager** → **Sur l'écran d'accueil** → **Ajouter**.
 3. Ouvre l'appli depuis l'icône. À partir de là, utilise toujours l'icône : les données de l'appli installée sont séparées de celles de Safari.
 
+## Nouveautés de la version 4.26
+- L'argent liquide compte comme de l'argent à dépenser : il s'ajoute à celui du compte pour vivre jusqu'à la paie, et il n'est plus dans l'argent de côté. L'accueil le montre sous le solde du compte.
+- Une dépense peut être notée « En liquide » : elle baisse le liquide, pas le compte, et un relevé importé ne la confond pas avec une opération de la banque.
+- Un texte à coller peut donner le montant en liquide.
+
 ## Nouveautés de la version 4.25
 - Ma paie : la mission est encore prolongée, jusqu'au 28 février 2027. La paie de mars compte les nuits en plus. La nuit du 28 n'est pas comptée tant qu'elle n'est pas confirmée : elle s'ajoute en touchant le 28 dans « Ma paie ».
 - La nouvelle date s'applique toute seule à l'ouverture, sans toucher aux dépenses ni aux nuits déjà changées.
